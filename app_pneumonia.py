@@ -379,10 +379,12 @@ class App:
         for i, (big, small) in enumerate(stats):
             cell = tk.Frame(tiles, bg=C["pri_soft"])
             cell.grid(row=0, column=i, sticky="nsew", padx=4)
-            tk.Label(cell, text=big, bg=C["pri_soft"], fg=C["pri"], font=(ui.FONT, self.fs + 6, "bold"), anchor="w").pack(
-                fill="x", padx=12, pady=(10, 0))
-            tk.Label(cell, text=small, bg=C["pri_soft"], fg="#334155", font=(ui.FONT, self.fs - 1), anchor="w",
-                     wraplength=int(200 * self.scale), justify="left").pack(fill="x", padx=12, pady=(0, 10))
+            tk.Label(cell, text=big, bg=C["pri_soft"], fg=C["pri"], font=(ui.FONT, self.fs + 3, "bold"), anchor="w").pack(
+                fill="x", padx=10, pady=(10, 0))
+            sl = tk.Label(cell, text=small, bg=C["pri_soft"], fg="#334155", font=(ui.FONT, self.fs - 1), anchor="w",
+                          justify="left")
+            sl.pack(fill="x", padx=10, pady=(0, 10))
+            sl.bind("<Configure>", lambda e, w=sl: w.configure(wraplength=max(60, e.width - 4)))
             tiles.columnconfigure(i, weight=1)
         self.panel_set(K.HOME_WELCOME)
         self.mark_nav()
@@ -845,7 +847,9 @@ class App:
         seg.pack(fill="x", pady=(0, 8))
         self.seg4 = {}
         for i, k in enumerate(K.PP_ORDER):
-            b = ttk.Button(seg, text=f"{i + 1}. " + K.PP_TEXT[k]["judul"].split("·")[1].split(":")[0].strip(),
+            short = {"grayscale": "Grayscale", "clahe": "CLAHE", "padding": "Padding", "resize": "Resize",
+                     "normalisasi": "Normalisasi"}[k]
+            b = ttk.Button(seg, text=f"{i + 1}. {short}",
                            style="Seg.TButton", command=lambda k=k: self._stage4(k))
             b.pack(side="left", padx=(0, 6))
             self.seg4[k] = b
@@ -1929,11 +1933,11 @@ class App:
         row = ttk.Frame(parent, style="Plain.TFrame")
         row.pack(fill="x", pady=(0, 8))
         self.gc_btns = {}
-        for k, lab in (("TP", "TP benar pneumonia"), ("TN", "TN benar normal"), ("FP", "FP alarm palsu"), ("FN", "FN terlewat")):
+        for k, lab in (("TP", "TP"), ("TN", "TN"), ("FP", "FP alarm palsu"), ("FN", "FN terlewat")):
             b = ttk.Button(row, text=lab, style="Seg.TButton", command=lambda k=k: self._gc_show(k, 0))
             b.pack(side="left", padx=(0, 6))
             self.gc_btns[k] = b
-        ttk.Button(row, text="Contoh berikutnya ›", command=lambda: self._gc_show(self.gc_group, self.gc_idx + 1)).pack(
+        ttk.Button(row, text="Berikutnya ›", command=lambda: self._gc_show(self.gc_group, self.gc_idx + 1)).pack(
             side="left", padx=(10, 6))
         ttk.Button(row, text="Uji foto sendiri…", style="Accent.TButton", command=self.run_single).pack(side="right")
         self.ba_gc = ui.BeforeAfter(parent, self.fs, height=int(420 * self.scale))

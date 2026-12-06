@@ -17,6 +17,16 @@ Aplikasi desktop (Python + Tkinter) yang menunjukkan langkah demi langkah cara m
 
 Klik tombol hijau **Code → Download ZIP** di atas, lalu ekstrak.
 
+## Tur aplikasi (tanpa perlu menjalankan)
+
+Lihat semua halaman dan fitur yang bisa diklik di **[docs/TUR_APLIKASI.md](docs/TUR_APLIKASI.md)** (32 screenshot).
+
+| Beranda | Preprocessing (geser sebelum–sesudah) |
+|---|---|
+| ![](docs/screenshots/01_beranda.jpg) | ![](docs/screenshots/09_langkah4_clahe.jpg) |
+| **Alur arsitektur (kotak bisa diklik)** | **Evaluasi (klik metrik)** |
+| ![](docs/screenshots/16_langkah5_alur_arsitektur.jpg) | ![](docs/screenshots/26_langkah7_hasil_klik_metrik.jpg) |
+
 ## Cara menjalankan (Windows)
 
 1. Pasang **Python 3.12** dari https://www.python.org/downloads/ (centang *Add python.exe to PATH*).
