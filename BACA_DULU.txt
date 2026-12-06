@@ -1,0 +1,124 @@
+APLIKASI DETEKSI PNEUMONIA X-RAY (Transfer Learning + Grad-CAM)
+=================================================================
+
+PEMBARUAN v4 (tampilan baru, lebih interaktif)
+  Umum      : tampilan modern; di kanan setiap halaman ada panel penjelasan berbahasa sederhana.
+              Rumus berwarna biru bisa diklik -> terbuka di jendela "Penjelasan rumus", tiap rumus jadi tab
+              (rumus asli, arti simbol, langkah hitung, analogi, dan contoh dengan angka dari data kamu).
+  Beranda   : judul, anggota + NRP, dan 7 kotak langkah yang bisa diklik untuk penjelasannya.
+  Langkah 4 : tab "Tahap preprocessing" -> pilih tahap, geser garis putih di gambar besar (sebelum-sesudah);
+              tab "Coba augmentasi" -> slider rotasi/zoom/geser/kecerahan/kontras dengan hasil langsung;
+              tab "Ringkasan 5 tahap" dan "Jumlah data".
+  Langkah 5 : diagram alur bisa diklik; tombol "Lihat cara kerjanya" membuka visual tiap proses
+              (contoh filter konvolusi, GAP, dropout, dense, sigmoid, threshold).
+              Tab "Ekstraksi fitur": penjelasan mudah + tombol "Lihat peta fitur asli dari model".
+  Langkah 7 : confusion matrix besar yang bisa diklik; klik metrik -> kotak yang dipakai menyala dan
+              hitungannya ditampilkan dengan angka kamu. Tab Grad-CAM memakai slider sebelum-sesudah.
+
+PEMBARUAN v3.1
+  "Pakai 1 foto per pasien saja" + mode "bagi ulang SEMUA": sekarang dihitung di seluruh dataset,
+  jadi jumlah gambar = jumlah pasien (dulu ID yang ada di folder train DAN test Kaggle masih punya 2 foto).
+
+PEMBARUAN v3 (disesuaikan dengan catatan dosen dan web prototype)
+  Beranda   : judul proyek, nama anggota + NRP, dosen pembimbing, dan alur 7 langkah.
+  Langkah 3 : (UTAMA) pilihan cara bagi data. Bawaan = "Per pasien, bagi ulang SEMUA data":
+              train+val+test digabung lalu dibagi per pasien menjadi latih / validasi / test
+              (StratifiedGroupKFold, group = ID pasien). Laporan kebocoran latih-validasi,
+              latih-test, dan validasi-test ditampilkan dan harus 0 / 0 / 0 (tulisan VALID hijau).
+              Mode lama (test = folder test Kaggle) dan per gambar tetap ada untuk perbandingan.
+              Tabel menunjukkan jumlah gambar, jumlah pasien, dan asal folder tiap bagian.
+  Langkah 4 : tiap tahap preprocessing (grayscale, CLAHE, padding, resize, 3 kanal + normalisasi)
+              ditampilkan dengan rumus, gambar sebelum-sesudah, dan angka validasi.
+              Pilih tahap lalu "Lihat detail tahap" untuk rumus, keterangan simbol, contoh angka
+              dari gambar itu, histogram, dan tabel validasi. Ada tombol "Lihat 8 variasi augmentasi"
+              (dengan rumus) dan "Jumlah data setelah preprocessing".
+  Langkah 5 : diagram alur runtut: preprocessing (di luar model) -> input -> augmentasi ->
+              normalisasi -> MobileNetV2 (ekstraksi fitur) -> GAP -> Dropout -> Dense -> Sigmoid ->
+              threshold. Tombol "Detail ekstraksi fitur" menampilkan 17 blok MobileNetV2 dan isi blok.
+  PENTING   : dengan pembagian baru, data test berubah. Latih ulang (Langkah 5-7) dan pakai hasil
+              ini sebagai hasil final; hasil lama (test = folder Kaggle) hanya pembanding.
+
+PEMBARUAN v2.2
+  Langkah 3 punya pilihan baru: "Pakai 1 foto per pasien saja".
+  - Jika dicentang, tiap pasien hanya diwakili 1 foto (nomor terkecil di nama file);
+    foto lain dari pasien yang sama dibuang. Dataset asli di folder X tidak diubah.
+  - Pasien dihitung terpisah untuk kelompok latih (train+val) dan test.
+  - Log dan grafik Langkah 3 menampilkan jumlah gambar sebelum -> sesudah dan jumlah pasien.
+  - Pengaturan ini ikut tersimpan di file meta model dan CSV hasil Langkah 7.
+  Karena jumlah data berkurang, latih ulang model (Langkah 5-7) dan laporkan sebagai eksperimen baru.
+
+ISI FOLDER
+  JALANKAN_APLIKASI.bat  -> klik dua kali untuk menjalankan
+  app_pneumonia.py       -> tampilan aplikasi (7 langkah)
+  ui.py                  -> komponen tampilan (slider sebelum-sesudah, kotak klik, jendela rumus)
+  konten.py              -> semua teks penjelasan dan rumus (mudah diubah)
+  pneumonia_core.py      -> logika inti tiap langkah (dibaca saat belajar)
+  requirements.txt       -> daftar paket Python
+  hasil\                 -> model, metrik, dan gambar hasil tersimpan di sini
+
+PERSIAPAN (sekali saja)
+  1. Pasang Python 3.12 dari https://www.python.org/downloads/
+     Centang "Add python.exe to PATH" saat instalasi.
+  2. Letakkan dataset di folder bernama X di sebelah file .bat ini:
+        X\train\NORMAL\      X\train\PNEUMONIA\
+        X\val\NORMAL\        X\val\PNEUMONIA\      (boleh tidak ada)
+        X\test\NORMAL\       X\test\PNEUMONIA\
+     Struktur bersarang dari Kaggle (X\chest_xray\train\...) juga dikenali.
+     Bila folder X ada di tempat lain, ubah baris  set "DATASET_DIR=..."  di file .bat,
+     atau pilih folder lewat tombol "Pilih folder..." di Langkah 1.
+  3. Klik dua kali JALANKAN_APLIKASI.bat. Pertama kali akan memasang TensorFlow dan
+     paket lain (butuh internet, 5-15 menit). Langkah 5 pertama kali juga mengunduh
+     bobot ImageNet (butuh internet).
+
+TAMPILAN
+  Aplikasi otomatis menyesuaikan resolusi dan skala Windows (100%, 125%, 150%, ...),
+  terbuka dalam keadaan maksimal, dan teks/grafik diskalakan sesuai DPI layar.
+
+URUTAN 7 LANGKAH (jalankan berurutan)
+  1. Muat Dataset        : membaca file, label, folder, dan ID pasien dari nama file
+  2. Eksplorasi Data     : jumlah per kelas, contoh gambar, ukuran asli
+  3. Bagi Data           : train+val -> latih & validasi (per pasien atau per gambar);
+                           test disimpan; cek kebocoran pasien; hitung class weight
+  4. Preprocessing       : grayscale -> (CLAHE) -> resize 224 -> 3 channel -> normalisasi;
+                           contoh augmentasi
+  5. Bangun Model        : MobileNetV2 / EfficientNetB0 / ResNet50 pretrained (ekstraksi fitur)
+                           + GAP -> Dropout -> Dense(1) -> sigmoid; dibekukan atau fine-tuning
+  6. Latih Model         : tahap 1 (kepala, LR 1e-3), tahap 2 fine-tuning (LR 1e-5) bila dipilih;
+                           class weight, early stopping, grafik per epoch
+  7. Evaluasi & Grad-CAM : confusion matrix, metrik, ROC, pilihan threshold dari validasi,
+                           galeri Grad-CAM TP/TN/FP/FN, uji 1 gambar sendiri
+
+PEMBARUAN v2 (untuk menaikkan sensitivitas DAN spesifisitas)
+  Langkah 4 : + Padding persegi (foto tidak dipipihkan saat di-resize)
+              + Ukuran input 224 / 256 / 320 (lebih besar = detail lebih banyak, lebih lambat)
+              + Augmentasi kecerahan & kontras (tahan terhadap perbedaan alat rontgen)
+  Langkah 6 : + Penyeimbang data: Class weight / Oversampling seimbang (tiap batch ±50:50)
+              + Label smoothing (mengurangi skor yang terlalu yakin)
+              + Weight decay / AdamW (mengurangi overfitting)
+              + Pantau model terbaik dengan val_auc; bobot terbaik dari SEMUA tahap dipulihkan
+  Langkah 7 : + TTA (rata-rata skor dari 3 versi gambar)
+              + Tabel perbandingan threshold: 0,5 vs Youden vs spes. maks dengan sens >=95%
+                (semua dipilih dari data VALIDASI, lalu diuji ke test)
+
+PENGATURAN YANG DISARANKAN UNTUK DICOBA
+  Langkah 3 : Bagi per pasien = aktif, porsi validasi 0,15, seed 42
+  Langkah 4 : Padding persegi = aktif, ukuran 224, rotasi 10, zoom 10, geser 5, kecerahan/kontras 10
+  Langkah 5 : MobileNetV2, Fine-tuning, 30 lapisan, dropout 0,3
+  Langkah 6 : tahap 1: 5 epoch, LR 1e-3 | tahap 2: 10 epoch, LR 1e-5
+              penyeimbang = Class weight (lalu coba Oversampling seimbang), label smoothing 0,05,
+              weight decay 1e-4, pantau val_auc, patience 3
+  Langkah 7 : TTA aktif. Tentukan strategi threshold SEBELUM melihat hasil test.
+  Ubah SATU pengaturan per percobaan dan catat hasilnya (tombol "Simpan hasil" juga mencatat pengaturannya).
+
+TIPS
+  - Tanpa GPU, 1 epoch bisa beberapa menit. Untuk mencoba cepat, pakai 2-3 epoch dulu.
+  - Model tersimpan di hasil\model_pneumonia.keras. Untuk demo, buka Langkah 1 dan 3,
+    lalu di Langkah 7 klik "Muat model tersimpan..." tanpa melatih ulang.
+  - Gunakan seed dan pengaturan yang sama agar hasil antar-anggota bisa dibandingkan.
+  - Aplikasi ini alat bantu belajar, bukan alat diagnosis.
+
+MASALAH UMUM
+  - "Python tidak ditemukan"  : pasang Python 3.10-3.13, centang Add to PATH.
+  - Gagal memasang paket      : cek internet, hapus folder .venv, jalankan lagi.
+  - Langkah 5 gagal mengunduh : butuh internet untuk bobot ImageNet (sekali saja).
+  - Memori penuh              : matikan "Simpan gambar di RAM" di Langkah 6, kecilkan batch.

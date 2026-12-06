@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+X/*
+!X/TARUH_DATASET_DI_SINI.txt
+hasil/*
+!hasil/README.txt
