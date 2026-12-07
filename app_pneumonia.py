@@ -1439,12 +1439,17 @@ class App:
         ax.grid(alpha=0.4)
 
     def _how_thr(self, fig):
-        t = float(self.var_thr.get()) if hasattr(self, "var_thr") else (self.meta or {}).get("threshold", 0.5)
+        if self.eval is not None and hasattr(self, "var_thr"):
+            t, asal = float(self.var_thr.get()), "dipakai di Langkah 7"
+        elif (self.meta or {}).get("threshold", 0.5) != 0.5:
+            t, asal = float(self.meta["threshold"]), "tersimpan di model"
+        else:
+            t, asal = 0.5, "bawaan; threshold resmi dipilih dari data validasi di Langkah 7"
         ax = fig.add_subplot(111)
         scores = [0.05, 0.18, 0.33, 0.46, 0.55, 0.62, 0.71, 0.84, 0.93, 0.98]
         ax.plot([0, 1], [0, 0], color="#94A3B8", lw=2)
         ax.axvline(t, color=C["bad"], lw=2)
-        ax.text(t, 0.5, f" threshold = {fmt_num(t, 2)}", color=C["bad"], fontsize=self.fs + 1)
+        ax.text(t, 0.5, f" threshold = {fmt_num(t, 2)}\n ({asal})", color=C["bad"], fontsize=self.fs, va="center")
         for s in scores:
             ax.plot(s, 0, "o", ms=14, color=ORANGE if s >= t else BLUE)
             ax.text(s, -0.25, fmt_num(s, 2), ha="center", fontsize=self.fs - 1)
