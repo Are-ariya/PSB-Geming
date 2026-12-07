@@ -1960,8 +1960,14 @@ class App:
         self.gc_cache = getattr(self, "gc_cache", {})
 
     def _overlay(self, img, cam):
-        heat = (matplotlib.colormaps["jet"](np.clip(cam, 0, 1))[:, :, :3] * 255).astype(np.float32)
-        return np.clip(0.55 * img.astype(np.float32) + 0.45 * heat, 0, 255).astype(np.uint8)
+        # skala ulang min–maks (sama seperti tampilan Grad-CAM umum): yang paling berpengaruh = merah,
+        # yang paling kecil = biru. Tanpa ini, peta yang nilainya hampir rata akan terlihat merah semua.
+        cam = np.asarray(cam, dtype=np.float32)
+        lo, hi = float(cam.min()), float(cam.max())
+        cam = (cam - lo) / (hi - lo) if hi - lo > 1e-6 else np.zeros_like(cam)
+        heat = (matplotlib.colormaps["jet"](cam)[:, :, :3] * 255).astype(np.float32)
+        a = (0.15 + 0.45 * cam)[..., None]          # makin penting, makin pekat warnanya
+        return np.clip((1 - a) * img.astype(np.float32) + a * heat, 0, 255).astype(np.uint8)
 
     def _gc_show(self, group, idx):
         if self.eval is None:
