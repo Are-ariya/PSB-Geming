@@ -452,7 +452,7 @@ class App:
         """Contoh hitungan memakai angka sungguhan dari data yang sedang dibuka."""
         out = []
         try:
-            if key in ("grayscale", "clahe", "padding", "resize", "normalisasi") and self.pp_res is not None:
+            if key in ("grayscale", "clahe", "padding", "resize", "tigakanal", "normalisasi") and self.pp_res is not None:
                 d = {s["key"]: s for s in self._pp_stages()}[key]
                 out = [d["contoh"]]
             elif key == "class_weight" and self.train is not None:
@@ -756,7 +756,7 @@ class App:
             self.panel_set([("h1", "Langkah 4 · Preprocessing")] + [("b", K.PP_TEXT[k]["judul"]) for k in K.PP_ORDER] +
                            [("p", ""), ("f", "Grayscale: Y = 0,299R + 0,587G + 0,114B", "grayscale"),
                             ("f", "CLAHE: T(v) = round(255 · C(v) / N)", "clahe"),
-                            ("f", "Normalisasi: x′ = x / 127,5 − 1", "normalisasi")])
+                            ("f", "Tiga kanal: [x, x, x]", "tigakanal"), ("n", K.NORM_NOTE)])
 
     def run4(self):
         if not self.need(self.train is not None, "Jalankan Langkah 3 dulu."):
@@ -775,7 +775,7 @@ class App:
         self.pp_res = dict(path=path, img=img, steps=steps, clahe=bool(self.var_clahe.get()),
                            clip=float(self.var_clip.get()), pad=bool(self.var_pad.get()), size=int(self.var_size.get()))
         self.log(f"Contoh: {os.path.basename(path)} — grayscale → {'CLAHE → ' if self.pp_res['clahe'] else ''}"
-                 f"{'padding → ' if self.pp_res['pad'] else ''}resize {img.shape[0]} → 3 kanal → normalisasi")
+                 f"{'padding → ' if self.pp_res['pad'] else ''}resize {img.shape[0]} → tiga kanal (normalisasi dikerjakan di dalam model)")
         self.done.add(3)
         self.mark_nav()
         self.clear_body()
@@ -826,9 +826,12 @@ class App:
                  contoh=(f"s = {pd_.shape[1]} / {size} = {fmt_num(sx, 2)}"
                          + (f" (lebar) dan {pd_.shape[0]} / {size} = {fmt_num(sy, 2)} (tinggi)" if abs(sx - sy) > 1e-3 else "")
                          + f"; ±{sx * sy:.0f} piksel lama dirata-rata menjadi 1; piksel tengah hasil = {xv}")),
-            dict(key="normalisasi", used=True, before=rs, after=norm, lb="0 … 255", la="−1 … 1 (3 kanal)", nearest=True,
+            dict(key="tigakanal", used=True, before=rs, after=img, lb=f"{size}×{size}×1", la=f"{size}×{size}×3", nearest=True,
+                 contoh=f"Piksel tengah x = {xv} → [{xv}, {xv}, {xv}]; ukuran {size}×{size}×1 → {size}×{size}×3; "
+                        f"nilai tetap {int(img.min())}–{int(img.max())}"),
+            dict(key="normalisasi", used=True, before=img, after=norm, lb="0 … 255", la="−1 … 1", nearest=True,
                  contoh=f"Piksel tengah x = {xv} → x′ = {xv} / 127,5 − 1 = {fmt_num(xv / 127.5 - 1, 3)}; "
-                        f"ukuran {size}×{size}×1 → {size}×{size}×3"),
+                        f"bentuk tetap {size}×{size}×3"),
         ]
 
     def _build4(self):
@@ -848,7 +851,7 @@ class App:
         self.seg4 = {}
         for i, k in enumerate(K.PP_ORDER):
             short = {"grayscale": "Grayscale", "clahe": "CLAHE", "padding": "Padding", "resize": "Resize",
-                     "normalisasi": "Normalisasi"}[k]
+                     "tigakanal": "Tiga kanal"}[k]
             b = ttk.Button(seg, text=f"{i + 1}. {short}",
                            style="Seg.TButton", command=lambda k=k: self._stage4(k))
             b.pack(side="left", padx=(0, 6))
@@ -908,6 +911,8 @@ class App:
                            ("Rata-rata", f"{sb['rata2']:.4g}  →  {sa['rata2']:.4g}"),
                            ("Std (kontras)", f"{sb['std']:.4g}  →  {sa['std']:.4g}")]),
                    ("n", "Yang dicek: " + t["cek"])]
+        if key == "tigakanal":
+            blocks.append(("warn", K.NORM_NOTE))
         self.panel_set(blocks)
 
     def _build_aug(self, parent):
@@ -975,7 +980,7 @@ class App:
         stages = self._pp_stages()
         st0 = self.pp_res["steps"]
         items = [("Asli", st0["rgb"], True)] + [(K.PP_TEXT[d["key"]]["judul"].split(":")[0], d["after"], d["used"])
-                                                for d in stages]
+                                                for d in stages if d["key"] in K.PP_ORDER]
         for i, (title, a, used) in enumerate(items):
             ax = fig.add_subplot(2, 3, i + 1)
             arr = np.asarray(a)
@@ -1016,7 +1021,8 @@ class App:
                          f"Variasi dilihat ({e1}+{e2} epoch)"], rows, parent=parent)
         size = int(self.var_size.get())
         n_asli = len(self.df) if self.df is not None else tot
-        txt = (f"Setelah preprocessing ada {fmt_int(tot)} foto, masing-masing berukuran {size}×{size}×3 bernilai −1…1."
+        txt = (f"Setelah preprocessing ada {fmt_int(tot)} foto, masing-masing berukuran {size}×{size}×3 (nilai 0–255; "
+               "dinormalisasi ke −1…1 oleh lapisan pertama model)."
                + (f"\n(Dataset asli {fmt_int(n_asli)} foto; berkurang karena opsi 1 foto per pasien.)" if tot != n_asli else "")
                + f"\n\nSaat latihan, {fmt_int(len(self.train))} foto latih × {e1 + e2} epoch = "
                  f"{fmt_int(len(self.train) * (e1 + e2))} variasi berbeda yang dilihat model.")
@@ -1053,9 +1059,9 @@ class App:
                dict(key="clahe", text="2 CLAHE", sub="dipakai" if clahe else "tidak dipakai", fill=P if clahe else OFF),
                dict(key="pad", text="3 Padding", sub="S×S×1" if pad else "tidak dipakai", fill=P if pad else OFF),
                dict(key="resize", text="4 Resize", sub=f"{size}×{size}×1", fill=P),
-               dict(key="rgb", text="5a Tiga kanal", sub=f"{size}×{size}×3", fill=P)]
+               dict(key="rgb", text="5 Tiga kanal", sub=f"ubah bentuk → {size}×{size}×3", fill=P)]
         mod = [dict(key="input", text="Input", sub=f"{size}×{size}×3", fill=G), dict(key="aug", text="Augmentasi", sub="latihan saja", fill=G),
-               dict(key="norm", text="5b Normalisasi", sub="−1 … 1", fill=G),
+               dict(key="norm", text="Normalisasi", sub="ubah nilai → −1…1", fill=G),
                dict(key="backbone", text=f"{bb}", sub="ekstraksi fitur", fill=Y),
                dict(key="fmap", text="Peta fitur", sub=f"7×7×{ch}", fill=Y), dict(key="gap", text="GAP", sub=f"{ch} angka", fill=R),
                dict(key="drop", text="Dropout", sub=fmt_num(drop), fill=R), dict(key="dense", text="Dense(1)", sub="logit z", fill=R),
@@ -1231,7 +1237,7 @@ class App:
         def build(fr):
             top = ttk.Frame(fr, style="Plain.TFrame")
             top.pack(fill="both", expand=True)
-            pre_map = {"gray": "grayscale", "clahe": "clahe", "pad": "padding", "resize": "resize", "rgb": "normalisasi",
+            pre_map = {"gray": "grayscale", "clahe": "clahe", "pad": "padding", "resize": "resize", "rgb": "tigakanal",
                        "norm": "normalisasi", "file": "grayscale"}
             if key in pre_map and self.pp_res is not None:
                 d = {s["key"]: s for s in self._pp_stages()}[pre_map[key]]

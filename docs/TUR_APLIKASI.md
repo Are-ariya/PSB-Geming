@@ -58,9 +58,9 @@ Gambaran semua halaman dan fitur yang bisa diklik, untuk yang belum bisa menjala
 
 ![11_langkah4_resize](screenshots/11_langkah4_resize.jpg)
 
-**Langkah 4 · Tiga kanal + normalisasi: geser garis putih untuk membandingkan sebelum (kiri) dan sesudah (kanan); panel kanan berisi rumus, contoh angka, dan validasi.**
+**Langkah 4 · Tiga kanal (ubah bentuk): geser garis putih untuk membandingkan sebelum (kiri) dan sesudah (kanan); panel kanan berisi rumus, contoh angka, dan validasi.**
 
-![12_langkah4_normalisasi](screenshots/12_langkah4_normalisasi.jpg)
+![12_langkah4_tigakanal](screenshots/12_langkah4_tigakanal.jpg)
 
 **Langkah 4 · Coba augmentasi: slider rotasi, zoom, geser, kecerahan, kontras dengan hasil langsung.**
 
@@ -104,7 +104,7 @@ Gambaran semua halaman dan fitur yang bisa diklik, untuk yang belum bisa menjala
 
 ![22_langkah5_cara_kerja_thr](screenshots/22_langkah5_cara_kerja_thr.jpg)
 
-**Langkah 5 · Tombol "Lihat cara kerjanya": 5b · Normalisasi.**
+**Langkah 5 · Tombol "Lihat cara kerjanya": Normalisasi (ubah NILAI).**
 
 ![23_langkah5_cara_kerja_norm](screenshots/23_langkah5_cara_kerja_norm.jpg)
 

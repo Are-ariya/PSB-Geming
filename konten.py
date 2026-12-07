@@ -35,12 +35,12 @@ HOME_STEPS = [
          rumus=[("Tidak ada pasien di dua kelompok", "split"), ("Bobot kelas", "class_weight")]),
     dict(no=4, judul="Preprocessing", sub="rapikan foto",
          apa="Setiap foto dirapikan dengan 5 tahap: grayscale, CLAHE (opsional), padding persegi, resize 224×224, "
-             "lalu dijadikan 3 kanal dan dinormalisasi. Saat latihan, foto juga divariasikan (augmentasi).",
+             "lalu dijadikan 3 kanal. Normalisasi (−1 … 1) dikerjakan lapisan pertama model. Saat latihan, foto juga divariasikan (augmentasi).",
          kenapa="Model hanya bisa menerima foto berukuran sama (224×224×3) dengan rentang angka tertentu. "
                 "Augmentasi membuat model tidak menghafal satu posisi foto saja.",
          hasil="Foto siap masuk model. Jumlah foto tidak berubah.",
          rumus=[("Grayscale", "grayscale"), ("CLAHE", "clahe"), ("Padding", "padding"), ("Resize", "resize"),
-                ("Normalisasi", "normalisasi"), ("Augmentasi rotasi", "rotasi")]),
+                ("Tiga kanal", "tigakanal"), ("Normalisasi", "normalisasi"), ("Augmentasi rotasi", "rotasi")]),
     dict(no=5, judul="Bangun model", sub="MobileNetV2 + kepala baru",
          apa="Kita memakai MobileNetV2 yang sudah pintar mengenali gambar (dilatih dengan 1,2 juta foto ImageNet), "
              "lalu menambahkan 'kepala' baru yang tugasnya memutuskan Normal atau Pneumonia.",
@@ -182,15 +182,18 @@ PP_TEXT = {
         analogi="Seperti memperkecil mozaik: beberapa keping kecil digabung menjadi 1 keping dengan warna rata-ratanya.",
         rumus=[("y(i, j) = rata-rata piksel asli di blok s×s", "resize")],
         cek="Ukuran persis sama dengan input model."),
-    "normalisasi": dict(
-        judul="5 · Tiga kanal + normalisasi",
-        apa="MobileNetV2 dilatih dengan foto berwarna, jadi nilai abu-abu disalin ke 3 kanal. Lalu angka 0–255 "
-            "diubah ke −1 sampai 1. Langkah ini dikerjakan lapisan pertama model, jadi foto baru otomatis diperlakukan sama.",
-        analogi="Seperti mengubah satuan dari sentimeter ke meter: isinya sama, angkanya disesuaikan dengan yang dikenal model.",
-        rumus=[("x′ = x / 127,5 − 1", "normalisasi")],
-        cek="Semua nilai berada di −1 … 1 dan ukurannya 224×224×3."),
+    "tigakanal": dict(
+        judul="5 · Tiga kanal: ubah BENTUK (1 → 3 kanal)",
+        apa="MobileNetV2 dilatih dengan foto berwarna (RGB), jadi masukannya harus 3 kanal. Nilai abu-abu yang sama disalin "
+            "ke kanal R, G, dan B. Yang berubah hanya BENTUK data (224×224×1 → 224×224×3); NILAI piksel tetap 0–255, "
+            "jadi gambarnya terlihat sama persis.",
+        analogi="Seperti memfotokopi satu lembar menjadi tiga lembar yang isinya sama: jumlah lembarnya bertambah, isinya tidak berubah.",
+        rumus=[("[x_R, x_G, x_B] = [x, x, x]", "tigakanal")],
+        cek="Ukuran 224×224×1 → 224×224×3, rentang nilai tetap 0–255."),
 }
-PP_ORDER = ["grayscale", "clahe", "padding", "resize", "normalisasi"]
+PP_ORDER = ["grayscale", "clahe", "padding", "resize", "tigakanal"]
+NORM_NOTE = ("Setelah tahap 5, NORMALISASI (mengubah NILAI 0–255 menjadi −1 … 1) tidak dikerjakan di sini, "
+             "tetapi oleh lapisan pertama model setelah augmentasi. Lihat kotak 'Normalisasi' di Langkah 5.")
 
 AUG_TEXT = [
     ("h1", "Augmentasi: variasi acak saat latihan"),
@@ -225,8 +228,11 @@ MODEL_BLOCKS = {
                 rumus=[("Padding", "padding")]),
     "resize": dict(judul="4 · Resize", ringkas="Diperkecil menjadi 224×224 dengan rata-rata blok.",
                    kerja=["Tiap piksel baru = rata-rata ±s×s piksel lama (s = S/224)."], rumus=[("Resize", "resize")]),
-    "rgb": dict(judul="5a · Tiga kanal", ringkas="Nilai abu-abu disalin ke 3 kanal → 224×224×3.",
-                kerja=["MobileNetV2 dilatih dengan foto RGB, jadi bentuk masukannya harus 3 kanal."], rumus=[]),
+    "rgb": dict(judul="5 · Tiga kanal (ubah BENTUK)", ringkas="Nilai abu-abu disalin ke 3 kanal: 224×224×1 → 224×224×3. Nilai tetap 0–255.",
+                kerja=["MobileNetV2 dilatih dengan foto RGB, jadi bentuk masukannya harus 3 kanal.",
+                       "Contoh 1 piksel: 120 → [120, 120, 120]. Gambar terlihat sama, hanya jumlah kanalnya bertambah.",
+                       "Dikerjakan saat foto dibaca (di luar model). Ini BUKAN normalisasi."],
+                rumus=[("Tiga kanal", "tigakanal")]),
     "input": dict(judul="Input", ringkas="Pintu masuk model: tensor 224×224×3 bernilai 0–255.",
                   kerja=["Ukurannya sama persis dengan keluaran preprocessing, jadi alurnya nyambung.",
                          "Satu foto = 224 × 224 × 3 = 150.528 angka."], rumus=[]),
@@ -234,9 +240,12 @@ MODEL_BLOCKS = {
                 kerja=["Saat latihan: tiap foto diubah acak dengan rentang dari Langkah 4.",
                        "Saat validasi, test, dan prediksi: lapisan ini dilewati (foto asli)."],
                 rumus=[("Rotasi", "rotasi"), ("Kecerahan", "kecerahan"), ("Kontras", "kontras")]),
-    "norm": dict(judul="5b · Normalisasi", ringkas="Angka 0–255 diubah ke −1 … 1.",
-                 kerja=["x′ = x / 127,5 − 1. Contoh: 0 → −1, 127,5 → 0, 255 → 1.",
-                        "Rentang ini sama dengan yang dipakai MobileNetV2 saat dilatih di ImageNet."],
+    "norm": dict(judul="Normalisasi (ubah NILAI)", ringkas="Angka 0–255 diubah ke −1 … 1. Bentuk tetap 224×224×3.",
+                 kerja=["x′ = x / 127,5 − 1. Contoh: 0 → −1, 120 → −0,06, 127,5 → 0, 255 → 1.",
+                        "Rentang ini sama dengan yang dipakai MobileNetV2 saat dilatih di ImageNet.",
+                        "Berbeda dengan tiga kanal: tiga kanal mengubah BENTUK, normalisasi mengubah NILAI.",
+                        "Ditaruh di dalam model setelah augmentasi, karena rumus augmentasi (mis. kecerahan v + δ·255) "
+                        "bekerja di skala 0–255, dan supaya normalisasi ikut tersimpan di file model."],
                  rumus=[("Normalisasi", "normalisasi")]),
     "backbone": dict(judul="MobileNetV2 = ekstraksi fitur", ringkas="Mengubah foto menjadi peta ciri 7×7×1280.",
                      kerja=["Filter kecil 3×3 digeser ke seluruh foto. Tiap filter mencari pola tertentu (garis, tepi, bercak).",
@@ -398,11 +407,17 @@ FORMULAS = {
                 ("|B|", "banyak piksel di blok"), ("I(x,y)", "nilai piksel asli")],
         langkah=["Hitung s.", "Untuk tiap piksel hasil, ambil blok s×s di foto asli.", "Rata-ratakan isi blok."],
         analogi="Mozaik: beberapa keping digabung menjadi 1 keping dengan warna rata-rata."),
+    "tigakanal": dict(
+        judul="Tiga kanal (ubah bentuk)",
+        tex=[r"$[x_R,\,x_G,\,x_B] = [x,\,x,\,x]$", r"$224 \times 224 \times 1 \;\rightarrow\; 224 \times 224 \times 3$"],
+        simbol=[("x", "nilai abu-abu satu piksel (0–255)"), ("x_R, x_G, x_B", "nilai di kanal merah, hijau, biru")],
+        langkah=["Ambil nilai abu-abu tiap piksel.", "Salin nilai yang sama ke 3 kanal.", "Nilai tidak diubah, hanya bentuknya."],
+        analogi="Fotokopi satu lembar menjadi tiga lembar yang sama."),
     "normalisasi": dict(
-        judul="Tiga kanal + normalisasi",
-        tex=[r"$[x_R,\,x_G,\,x_B] = [x,\,x,\,x]$", r"$x' = \frac{x}{127{,}5} - 1$"],
+        judul="Normalisasi (ubah nilai)",
+        tex=[r"$x' = \frac{x}{127{,}5} - 1$"],
         simbol=[("x", "nilai piksel 0–255"), ("x′", "nilai setelah normalisasi (−1 … 1)"), ("127,5", "setengah dari 255")],
-        langkah=["Salin nilai abu-abu ke 3 kanal.", "Bagi dengan 127,5.", "Kurangi 1."],
+        langkah=["Bagi nilai piksel dengan 127,5.", "Kurangi 1.", "Dikerjakan untuk ketiga kanal; bentuk tetap 224×224×3."],
         analogi="0 → −1, 127,5 → 0, 255 → 1: hanya mengganti skala, gambarnya tetap sama."),
     "rotasi": dict(
         judul="Rotasi",
