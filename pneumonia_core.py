@@ -494,16 +494,17 @@ def choose_threshold(y_val, prob_val, method="youden", min_sens=0.95):
 _grad_cache = {}
 
 
-def grad_cam(model, meta, img_uint8, target="auto", thr=0.5):
+def grad_cam(model, meta, img_uint8, target="auto", thr=0.5, layer=None):
     """Hitung heatmap Grad-CAM (224x224, 0..1) untuk satu gambar.
     target='pneumonia' -> bukti untuk pneumonia (skor = logit)
     target='normal'    -> bukti untuk normal (skor = -logit)
     target='auto'      -> ikuti prediksi model memakai threshold thr"""
     tf = tf_module()
-    key = id(model)
+    layer = layer or meta["conv_layer"]
+    key = (id(model), layer)
     if key not in _grad_cache:
         _grad_cache.clear()
-        _grad_cache[key] = tf.keras.Model(model.inputs, [model.get_layer(meta["conv_layer"]).output,
+        _grad_cache[key] = tf.keras.Model(model.inputs, [model.get_layer(layer).output,
                                                          model.get_layer("logit").output])
     gm = _grad_cache[key]
     x = tf.convert_to_tensor(img_uint8[None].astype("float32"))
@@ -518,6 +519,7 @@ def grad_cam(model, meta, img_uint8, target="auto", thr=0.5):
     cam = tf.reduce_sum(conv * weights[:, None, None, :], axis=-1)[0]
     cam = tf.nn.relu(cam).numpy()                            # hanya yang MENAIKKAN skor
     small_shape = cam.shape
+    grad_cam.last_raw = (float(cam.min()), float(cam.max()))
     cam = cam / (cam.max() + 1e-8)
     cam = tf.image.resize(cam[..., None], img_uint8.shape[:2]).numpy()[..., 0]
     return cam, prob, tgt, small_shape
@@ -555,6 +557,14 @@ def augment_image(img, theta_deg=0.0, zoom=1.0, tx=0.0, ty=0.0, delta=0.0, k=1.0
     mu = float(v.mean())
     v = (v - mu) * k + mu
     return np.clip(v, 0, 255).astype(np.uint8), mu
+
+
+GRADCAM_LAYERS = {
+    "MobileNetV2": [("out_relu", "7×7, lapisan terakhir"), ("block_13_expand_relu", "14×14, lebih halus"),
+                    ("block_6_expand_relu", "28×28, paling halus")],
+    "EfficientNetB0": [("top_activation", "7×7, lapisan terakhir"), ("block6a_expand_activation", "14×14, lebih halus")],
+    "ResNet50": [("conv5_block3_out", "7×7, lapisan terakhir"), ("conv4_block6_out", "14×14, lebih halus")],
+}
 
 
 FEATURE_LAYERS = {

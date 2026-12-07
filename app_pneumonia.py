@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.2)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1950,6 +1950,18 @@ class App:
             self.gc_btns[k] = b
         ttk.Button(row, text="Berikutnya ›", command=lambda: self._gc_show(self.gc_group, self.gc_idx + 1)).pack(
             side="left", padx=(10, 6))
+        row2 = ttk.Frame(parent, style="Plain.TFrame")
+        row2.pack(fill="x", pady=(0, 8))
+        ttk.Label(row2, text="Lapisan Grad-CAM:", style="Card.TLabel").pack(side="left", padx=(0, 6))
+        bb = (self.meta or {}).get("backbone", "MobileNetV2")
+        self.gc_layers = core.GRADCAM_LAYERS.get(bb, [((self.meta or {}).get("conv_layer", "out_relu"), "lapisan terakhir")])
+        self.var_gc_layer = tk.StringVar(value=f"{self.gc_layers[0][0]} ({self.gc_layers[0][1]})")
+        cbl = ttk.Combobox(row2, textvariable=self.var_gc_layer, state="readonly", width=42,
+                           values=[f"{n} ({d})" for n, d in self.gc_layers])
+        cbl.pack(side="left")
+        cbl.bind("<<ComboboxSelected>>", lambda e: (self.gc_cache.clear(), self._gc_show(self.gc_group, self.gc_idx)))
+        ttk.Label(row2, text="Lapisan lebih awal = heatmap lebih halus/detail.", style="CardMuted.TLabel").pack(
+            side="left", padx=10)
         ttk.Button(row, text="Uji foto sendiri…", style="Accent.TButton", command=self.run_single).pack(side="right")
         self.ba_gc = ui.BeforeAfter(parent, self.fs, height=int(420 * self.scale))
         self.ba_gc.pack(fill="both", expand=True)
@@ -1986,17 +1998,19 @@ class App:
         idx = idx % len(idxs)
         self.gc_group, self.gc_idx = group, idx
         i = int(idxs[idx])
-        key = (i, group)
+        layer = self.var_gc_layer.get().split(" ")[0] if hasattr(self, "var_gc_layer") else None
+        key = (i, group, layer)
         target = "pneumonia" if group in ("TP", "FP") else "normal"
         model, meta, path = self.model, self.meta, self.test.path.iloc[i]
         score = float(e["pt"][i])
 
         def show(res):
-            img, cam = res
+            img, cam, raw = res
             self.gc_cache[key] = res
             self.ba_gc.set(img, self._overlay(img, cam), "FOTO", "GRAD-CAM")
             self.lbl_gc.configure(text=f"{group} #{idx + 1} dari {len(idxs)} · skor {fmt_num(score, 3)} · threshold "
-                                       f"{fmt_num(t, 2)} · bukti untuk: {target} · {os.path.basename(path)}")
+                                       f"{fmt_num(t, 2)} · bukti untuk: {target} · peta asli {raw[0]:.3g}–{raw[1]:.3g} · "
+                                       f"{os.path.basename(path)}")
         if key in self.gc_cache:
             show(self.gc_cache[key])
             return
@@ -2004,8 +2018,8 @@ class App:
         def job():
             img = core.load_image(path, meta["clahe"], meta["clip"], size=int(meta.get("img_size", core.IMG_SIZE)),
                                   pad_square=meta.get("pad_square", False))
-            cam, _, _, _ = core.grad_cam(model, meta, img, target=target)
-            return img, cam
+            cam, _, _, _ = core.grad_cam(model, meta, img, target=target, layer=layer)
+            return img, cam, getattr(core.grad_cam, "last_raw", (0.0, 0.0))
         self.run_bg(job, show, "Menghitung Grad-CAM…")
 
     def run_single(self):
