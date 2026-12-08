@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.2)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.3)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -542,7 +542,8 @@ class App:
         ax.bar(x + 0.2, t["PNEUMONIA"], 0.4, label="PNEUMONIA", color=ORANGE)
         ax.set_xticks(x, idx)
         ax.set_title("Jumlah foto per folder")
-        ax.legend(frameon=False)
+        ax.set_ylim(0, float(t.values.max()) * 1.3)
+        ax.legend(frameon=False, loc="upper left", fontsize=self.fs - 2)
         ax2 = fig.add_subplot(122)
         ax2.axis("off")
         contoh = self.df.groupby(["split", "label"]).head(1)[["split", "label", "pasien", "path"]]
@@ -586,7 +587,8 @@ class App:
         ax.bar(x + 0.2, t["PNEUMONIA"], 0.4, label="PNEUMONIA", color=ORANGE)
         ax.set_xticks(x, list(t.index))
         ax.set_title("Jumlah foto per folder")
-        ax.legend(frameon=False)
+        ax.set_ylim(0, float(t.values.max()) * 1.3)
+        ax.legend(frameon=False, loc="upper left", fontsize=self.fs - 2)
         ax2 = fig.add_subplot(gs[1, 0:2])
         if len(sizes):
             ax2.scatter(sizes[:, 0], sizes[:, 1], s=8, alpha=0.5, color=BLUE)
@@ -1255,7 +1257,8 @@ class App:
                 fig, cv = self.embed_fig(top)
                 getattr(self, "_how_" + key, self._how_text)(fig)
                 try:
-                    fig.tight_layout()
+                    rect = getattr(fig, "_rect", None)
+                    fig.tight_layout(rect=rect) if rect else fig.tight_layout()
                 except Exception:
                     pass
                 cv.draw_idle()
@@ -1365,9 +1368,10 @@ class App:
         ax3.set_title("Hasil: kotak merah = Σ(potongan × filter)")
         ax3.axis("off")
         s = np.sum(patch[0:3, 0:3] * kern)
-        fig.text(0.5, 0.03, f"Contoh: 9 angka di kotak merah kiri dikali 9 angka filter lalu dijumlah = {int(s)}. "
-                            "Filter digeser ke kanan/bawah, diulang. MobileNetV2 punya ribuan filter seperti ini.",
-                 ha="center", fontsize=self.fs - 1)
+        fig.text(0.5, 0.015, f"Contoh: 9 angka di kotak merah kiri dikali 9 angka filter lalu dijumlah = {int(s)}.\n"
+                             "Filter digeser ke kanan/bawah, diulang. MobileNetV2 punya ribuan filter seperti ini.",
+                 ha="center", va="bottom", fontsize=self.fs - 1)
+        fig._rect = (0, 0.13, 1, 1)
 
     def _how_fmap(self, fig):
         rng = np.random.default_rng(1)
@@ -1375,10 +1379,13 @@ class App:
             ax = fig.add_subplot(2, 6, i + 1)
             base = rng.random((7, 7))
             base[2:5, 1:3] += rng.random() * 2
-            ax.imshow(base, cmap="magma")
-            ax.set_title(f"peta #{i + 1}", fontsize=self.fs - 2)
+            ax.imshow(base, cmap="magma", aspect="equal")
+            ax.text(0.5, 0.97, f"peta #{i + 1}", transform=ax.transAxes, ha="center", va="top",
+                    color="white", weight="bold", fontsize=self.fs - 2,
+                    bbox=dict(boxstyle="round,pad=0.25", fc="#1e293b", ec="none", alpha=0.85))
             ax.axis("off")
         fig.suptitle("Ilustrasi 12 dari 1.280 peta ciri 7×7 (lihat peta asli di tab 'Ekstraksi fitur')", fontsize=self.fs)
+        fig._rect = (0, 0, 1, 0.94)
 
     def _how_gap(self, fig):
         rng = np.random.default_rng(4)
