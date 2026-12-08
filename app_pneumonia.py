@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.3)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.4)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1338,19 +1338,19 @@ class App:
         ax.set_title("x′ = x / 127,5 − 1")
 
     def _how_backbone(self, fig):
-        img = self._sample_img()[:, :, 0].astype(float)
-        c = img.shape[0] // 2
-        patch = img[c - 3:c + 3, c - 3:c + 3]
+        raw = self._sample_img()[:, :, 0].astype(float)
+        c = raw.shape[0] // 2
+        patch = raw[c - 3:c + 3, c - 3:c + 3] / 127.5 - 1.0  # sudah dinormalisasi (−1…1), sama seperti input model
         kern = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], float)
         out = np.array([[np.sum(patch[i:i + 3, j:j + 3] * kern) for j in range(4)] for i in range(4)])
         ax = fig.add_subplot(131)
-        ax.imshow(patch, cmap="gray", vmin=0, vmax=255)
+        ax.imshow(patch, cmap="gray", vmin=-1, vmax=1)
         ax.add_patch(mpatches.Rectangle((-0.5, -0.5), 3, 3, ec="red", fc="none", lw=3))
         for i in range(6):
             for j in range(6):
-                ax.text(j, i, int(patch[i, j]), ha="center", va="center", fontsize=self.fs - 2,
-                        color="white" if patch[i, j] < 128 else "black")
-        ax.set_title("Potongan foto 6×6")
+                ax.text(j, i, f"{patch[i, j]:.2f}", ha="center", va="center", fontsize=self.fs - 2,
+                        color="white" if patch[i, j] < 0 else "black")
+        ax.set_title("Potongan foto 6×6 (nilai −1…1)")
         ax.axis("off")
         ax2 = fig.add_subplot(132)
         ax2.imshow(kern, cmap="coolwarm", vmin=-2, vmax=2)
@@ -1360,16 +1360,20 @@ class App:
         ax2.set_title("Filter 3×3 (pendeteksi tepi tegak)")
         ax2.axis("off")
         ax3 = fig.add_subplot(133)
-        ax3.imshow(out, cmap="magma")
+        m = max(float(np.abs(out).max()), 1e-6)
+        ax3.imshow(out, cmap="magma", vmin=-m, vmax=m)
         ax3.add_patch(mpatches.Rectangle((-0.5, -0.5), 1, 1, ec="red", fc="none", lw=3))
         for i in range(4):
             for j in range(4):
-                ax3.text(j, i, int(out[i, j]), ha="center", va="center", fontsize=self.fs - 1, color="white")
+                ax3.text(j, i, f"{out[i, j]:.2f}", ha="center", va="center", fontsize=self.fs - 1,
+                         color="white" if out[i, j] < m * 0.3 else "black")
         ax3.set_title("Hasil: kotak merah = Σ(potongan × filter)")
         ax3.axis("off")
-        s = np.sum(patch[0:3, 0:3] * kern)
-        fig.text(0.5, 0.015, f"Contoh: 9 angka di kotak merah kiri dikali 9 angka filter lalu dijumlah = {int(s)}.\n"
-                             "Filter digeser ke kanan/bawah, diulang. MobileNetV2 punya ribuan filter seperti ini.",
+        s = float(np.sum(patch[0:3, 0:3] * kern))
+        fig.text(0.5, 0.015, f"Contoh: 9 angka di kotak merah kiri dikali 9 angka filter lalu dijumlah = {s:.2f}. "
+                             "Nilai foto sudah dinormalisasi (x/127,5 − 1), sama seperti yang masuk ke MobileNetV2.\n"
+                             "Filter digeser ke kanan/bawah, diulang. Dekat 0 = rata (tidak ada tepi); jauh dari 0 = ada tepi. "
+                             "MobileNetV2 punya ribuan filter seperti ini.",
                  ha="center", va="bottom", fontsize=self.fs - 1)
         fig._rect = (0, 0.13, 1, 1)
 
