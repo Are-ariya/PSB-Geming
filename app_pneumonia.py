@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.4)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.5)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -259,6 +259,24 @@ class App:
         if height:
             w.configure(height=height)
         w.pack(fill="both", expand=True)
+        state = {"job": None}
+
+        def relayout():
+            state["job"] = None
+            if not fig.axes or not getattr(fig, "_auto_relayout", False):
+                return
+            try:
+                rect = getattr(fig, "_rect", None)
+                fig.tight_layout(rect=rect) if rect else fig.tight_layout()
+            except Exception:
+                pass
+            cv.draw_idle()
+
+        def on_resize(_e):
+            if state["job"] is not None:
+                w.after_cancel(state["job"])
+            state["job"] = w.after(120, relayout)
+        w.bind("<Configure>", on_resize, add="+")
         return fig, cv
 
     def need(self, cond, msg):
@@ -1255,6 +1273,7 @@ class App:
                     cv.draw_idle()
             else:
                 fig, cv = self.embed_fig(top)
+                fig._auto_relayout = True
                 getattr(self, "_how_" + key, self._how_text)(fig)
                 try:
                     rect = getattr(fig, "_rect", None)
@@ -1339,8 +1358,16 @@ class App:
 
     def _how_backbone(self, fig):
         raw = self._sample_img()[:, :, 0].astype(float)
-        c = raw.shape[0] // 2
-        patch = raw[c - 3:c + 3, c - 3:c + 3] / 127.5 - 1.0  # sudah dinormalisasi (−1…1), sama seperti input model
+        # pilih potongan 6×6 di area tengah yang paling banyak perubahan terang (ada tepi), supaya contohnya jelas
+        H, W = raw.shape
+        best, by, bx = -1.0, H // 2 - 3, W // 2 - 3
+        for y in range(int(H * 0.2), int(H * 0.8) - 6, 2):
+            for x in range(int(W * 0.2), int(W * 0.8) - 6, 2):
+                w = raw[y:y + 6, x:x + 6]
+                g = float(np.abs(np.diff(w, axis=1)).mean())
+                if g > best:
+                    best, by, bx = g, y, x
+        patch = raw[by:by + 6, bx:bx + 6] / 127.5 - 1.0  # sudah dinormalisasi (−1…1), sama seperti input model
         kern = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], float)
         out = np.array([[np.sum(patch[i:i + 3, j:j + 3] * kern) for j in range(4)] for i in range(4)])
         ax = fig.add_subplot(131)
@@ -1375,7 +1402,7 @@ class App:
                              "Filter digeser ke kanan/bawah, diulang. Dekat 0 = rata (tidak ada tepi); jauh dari 0 = ada tepi. "
                              "MobileNetV2 punya ribuan filter seperti ini.",
                  ha="center", va="bottom", fontsize=self.fs - 1)
-        fig._rect = (0, 0.13, 1, 1)
+        fig._rect = (0, 0.13, 1, 0.94)
 
     def _how_fmap(self, fig):
         rng = np.random.default_rng(1)
