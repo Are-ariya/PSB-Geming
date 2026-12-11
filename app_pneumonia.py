@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.11)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.12)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1092,17 +1092,11 @@ class App:
         self.nb5 = ttk.Notebook(self.body)
         self.nb5.pack(fill="both", expand=True)
         t1 = ttk.Frame(self.nb5, style="Plain.TFrame", padding=6)
-        t3 = ttk.Frame(self.nb5, style="Plain.TFrame", padding=6)
         self.nb5.add(t1, text="  Alur arsitektur (klik kotak)  ")
-        self.nb5.add(t3, text="  Ringkasan model  ")
         self.flow5 = ui.FlowCanvas(t1, self.fs, self._flow_rows(), self._block_click, height=int(330 * self.scale))
         self.flow5.pack(fill="both", expand=True)
         legend = "Biru = preprocessing · Hijau = lapisan awal · Kuning = MobileNetV2 (pretrained) · Merah = kepala baru (dilatih) · Ungu = keputusan"
         ttk.Label(t1, text=legend, style="CardMuted.TLabel").pack(anchor="w", pady=(6, 0))
-        # ringkasan
-        self.t5_summary = t3
-        self._summary5()
-        self.nb5.bind("<<NotebookTabChanged>>", lambda e: self._tab5_changed())
         self._block_click("backbone")
         self.flow5.select("backbone")
 
@@ -1126,9 +1120,8 @@ class App:
         blocks.append(("btn", "Lihat cara kerjanya (visual)  ›", lambda k=key: self.open_how(k)))
         if key == "backbone":
             blocks += [(t, *rest) if t != "h1" else ("h2", *rest) for t, *rest in K.FEATURE_TEXT]
-            blocks.append(("btn", "Animasi filter Conv1 + tabel filter per tahap  ›", self._open_jejak))
+            blocks.append(("btn", "Animasi 224×224×3 → 7×7×1280 + tabel filter  ›", self._open_jejak))
             blocks.append(("btn", "Lihat tahap ekstraksi fitur  ›", self._open_feature_tab))
-            blocks.append(("btn", "Lihat peta fitur asli dari model  ›", self._show_real_fmaps))
         self.panel_set(blocks)
 
     def _open_feature_tab(self):
@@ -1138,11 +1131,6 @@ class App:
             fig, cv = self.embed_fig(top, height=int(250 * self.scale))
             self._draw_feature_stages(fig)
             cv.draw_idle()
-            br = ttk.Frame(fr, style="Plain.TFrame")
-            br.pack(fill="x", pady=4)
-            ttk.Button(br, text="Lihat peta fitur asli dari model", style="Accent.TButton",
-                       command=self._show_real_fmaps).pack(side="left")
-            ttk.Label(br, text="(butuh Langkah 4 dan 5 sudah dijalankan)", style="CardMuted.TLabel").pack(side="left", padx=8)
             self.show_table(["Tahap", "Masuk", "Keluar", "Yang ditangkap"], K.MBV2_TABLE, height=9, parent=fr)
         self.how_win.add("ekstraksi", "Ekstraksi fitur", build)
 
@@ -1251,8 +1239,7 @@ class App:
         self.mark_nav()
         self.flow5.rows = self._flow_rows()
         self.flow5.redraw()
-        self._summary5()
-        self.nb5.select(1)
+        self.nb5.select(0)
 
     # ---- jendela "cara kerja" tiap kotak
     def open_how(self, key):
@@ -1333,7 +1320,7 @@ class App:
             import jejak_ui
             self.how_win.add("tabel_tahap", "Tabel filter per tahap",
                              lambda fr: setattr(self, "tabel_tahap", jejak_ui.TabelTahap(fr, self.fs, data, img)))
-            self.how_win.add("jejak", "Animasi filter (bobot asli)",
+            self.how_win.add("jejak", "Animasi foto → 7×7×1280",
                              lambda fr: setattr(self, "jejak_tab", jejak_ui.JejakTab(fr, self.fs, data, img, cek)))
             self.log(f"Animasi filter siap. Cek skor hitungan {data['p']:.4f}" + (f", model.predict {cek:.4f}" if cek is not None else ""))
         self.run_bg(job, done, "Menyiapkan animasi filter…")

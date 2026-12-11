@@ -35,13 +35,25 @@ class JejakTab:
         self.latih = r["latih"]
         self.n = self.w.shape[3]
         self.f, self.fr, self.play, self.job = 0, 0, True, None
+        last = data["lapisan"][-1]
+        self.last = last["keluar"]                    # 7×7×1280 setelah ReLU6
+        self.last_latih = last["latih"]
+        self.top = list(np.argsort(self.last.reshape(-1, self.last.shape[2]).mean(0))[::-1][:20])
+        self.mode = "akhir"
 
+        mode = ttk.Frame(parent, style="Plain.TFrame")
+        mode.pack(fill="x", pady=(0, 4))
+        ttk.Label(mode, text="Tampilan:", style="Card.TLabel").pack(side="left")
+        self.bm1 = ttk.Button(mode, text="Foto 224×224×3 → keluaran akhir 7×7×1280", command=lambda: self.set_mode("akhir"))
+        self.bm1.pack(side="left", padx=6)
+        self.bm2 = ttk.Button(mode, text="Filter Conv1: 224×224×3 → 112×112×32", command=lambda: self.set_mode("conv1"))
+        self.bm2.pack(side="left")
         top = ttk.Frame(parent, style="Plain.TFrame")
         top.pack(fill="x", pady=(0, 4))
-        ttk.Button(top, text="‹ Filter sebelumnya", command=lambda: self.go(self.f - 1)).pack(side="left")
+        ttk.Button(top, text="‹ Sebelumnya", command=lambda: self.go(self.f - 1)).pack(side="left")
         self.bplay = ttk.Button(top, text="⏸ Jeda", style="Accent.TButton", command=self.toggle)
         self.bplay.pack(side="left", padx=6)
-        ttk.Button(top, text="Filter berikutnya ›", command=lambda: self.go(self.f + 1)).pack(side="left")
+        ttk.Button(top, text="Berikutnya ›", command=lambda: self.go(self.f + 1)).pack(side="left")
         self.lbl = ttk.Label(top, text="", style="Card.TLabel")
         self.lbl.pack(side="left", padx=14)
         self.kec = ttk.Combobox(top, values=list(KEC), state="readonly", width=8)
@@ -49,12 +61,8 @@ class JejakTab:
         self.kec.pack(side="right")
         ttk.Label(top, text="Kecepatan", style="CardMuted.TLabel").pack(side="right", padx=(10, 4))
 
-        status = ("bawaan ImageNet, dibekukan (tidak berubah saat latihan)" if not self.latih
-                  else "ImageNet yang disetel ulang saat fine-tuning")
-        ttk.Label(parent, style="CardMuted.TLabel", wraplength=1100, justify="left",
-                  text=(f"Lapisan pertama MobileNetV2 (Conv1): {self.n} filter 3×3, stride 2, jadi foto 224×224×3 menjadi "
-                        f"112×112×{self.n}. Angka bobot adalah bobot asli dari model kalian ({status}). "
-                        "Label 'yang ditangkap' adalah perkiraan dari pola bobotnya.")).pack(side="bottom", anchor="w", pady=(4, 0))
+        self.note = ttk.Label(parent, style="CardMuted.TLabel", wraplength=1100, justify="left", text="")
+        self.note.pack(side="bottom", anchor="w", pady=(4, 0))
         self.fig = Figure(figsize=(11, 6.4), dpi=100, facecolor="#0D1F4A")
         self.cv = FigureCanvasTkAgg(self.fig, master=parent)
         self.cv.get_tk_widget().pack(fill="both", expand=True)
@@ -66,11 +74,26 @@ class JejakTab:
         self.play = not self.play
         self.bplay.configure(text="⏸ Jeda" if self.play else "▶ Putar")
 
+    def set_mode(self, m):
+        self.mode = m
+        self.go(0)
+
     def go(self, i):
-        self.f = i % self.n
+        self.f = i % (len(self.top) if self.mode == "akhir" else self.n)
         self.fr = 0
-        self._setup()
-        self._frame()
+        if self.mode == "akhir":
+            self.bm1.configure(style="Accent.TButton")
+            self.bm2.configure(style="TButton")
+            self._setup_akhir()
+            self._frame_akhir()
+        else:
+            self.bm1.configure(style="TButton")
+            self.bm2.configure(style="Accent.TButton")
+            self._setup()
+            self._frame()
+
+    def _nf(self):
+        return 98 if self.mode == "akhir" else NF
 
     def _tick(self):
         wdg = self.cv.get_tk_widget()
@@ -78,10 +101,10 @@ class JejakTab:
             return
         if self.play:
             self.fr += 1
-            if self.fr > NF + TAHAN:
+            if self.fr > self._nf() + TAHAN:
                 self.go(self.f + 1)
-            elif self.fr <= NF:
-                self._frame()
+            elif self.fr <= self._nf():
+                self._frame_akhir() if self.mode == "akhir" else self._frame()
         self.job = wdg.after(KEC[self.kec.get()], self._tick)
 
     # ------------------------------------------------------------ gambar
@@ -95,6 +118,11 @@ class JejakTab:
         else:
             lab, contoh, _ = CI.tebak(self.akhir[:, :, k], self.x, self.wsum[:, :, k])
         self.lbl.configure(text=f"Filter {k + 1} dari {self.n}")
+        status = ("bawaan ImageNet, dibekukan (tidak berubah saat latihan)" if not self.latih
+                  else "ImageNet yang disetel ulang saat fine-tuning")
+        self.note.configure(text=(f"Lapisan pertama MobileNetV2 (Conv1): {self.n} filter 3×3, stride 2, jadi foto 224×224×3 menjadi "
+                                  f"112×112×{self.n}. Angka bobot adalah bobot asli dari model kalian ({status}). "
+                                  "Label 'yang ditangkap' adalah perkiraan dari pola bobotnya."))
         f.text(0.03, 0.955, f"Filter ke-{k + 1} dari {self.n}: {lab}", color="white", fontsize=self.fs + 4, weight="bold")
         f.text(0.03, 0.915, contoh, color="#A9B8DE", fontsize=self.fs)
         gs = f.add_gridspec(2, 2, height_ratios=[3.3, 1.25], left=0.03, right=0.97, top=0.88, bottom=0.04,
@@ -182,6 +210,76 @@ class JejakTab:
                 tx.set_color("#071433" if g > 0.55 else "white")
         self.sum.set_text(f"= Σ {angka(float(self.raw[oy, ox, k]))}")
         self.sub.set_text(f"titik ({oy + 1}, {ox + 1}) dari 112×112  ·  setelah BN + ReLU6 = {angka(float(self.akhir[oy, ox, k]))}")
+        self.cv.draw_idle()
+
+
+    # ------------------------------------------------------------ perbandingan foto → 7×7×1280
+    def _setup_akhir(self):
+        f = self.fig
+        f.clear()
+        c = int(self.top[self.f])
+        m = self.last[:, :, c]
+        lab, contoh, _ = CI.tebak(m, self.x, None)
+        self.lbl.configure(text=f"Kanal {c + 1} ({self.f + 1} dari {len(self.top)} paling aktif)")
+        status = "disetel saat fine-tuning" if self.last_latih else "bawaan ImageNet"
+        self.note.configure(text=("Kiri: foto masuk 224×224×3 = 150.528 angka. Kanan: satu dari 1.280 peta keluaran akhir MobileNetV2 "
+                                  "(7×7×1.280 = 62.720 angka) setelah 52 lapisan konvolusi. Setiap kotak 7×7 merangkum daerah foto "
+                                  f"32×32 piksel. Bobot lapisan terakhir: {status}. Label adalah perkiraan dari letak bagian yang menyala."))
+        f.text(0.03, 0.955, f"Kanal ke-{c + 1} dari 1.280: {lab}", color="white", fontsize=self.fs + 4, weight="bold")
+        f.text(0.03, 0.915, contoh, color="#A9B8DE", fontsize=self.fs)
+        gs = f.add_gridspec(2, 2, height_ratios=[3.3, 1.0], left=0.03, right=0.97, top=0.88, bottom=0.04,
+                            hspace=0.2, wspace=0.06)
+        a1, a2 = f.add_subplot(gs[0, 0]), f.add_subplot(gs[0, 1])
+        for a in (a1, a2):
+            a.set_facecolor("#030A1F")
+            a.set_xticks([])
+            a.set_yticks([])
+            for sp in a.spines.values():
+                sp.set_color("#22386E")
+        a1.imshow(self.x, cmap="gray", vmin=-1, vmax=1, extent=(0, 224, 224, 0))
+        for i in range(1, 7):
+            a1.axhline(32 * i, color="#4CC9F0", lw=0.6, alpha=0.5)
+            a1.axvline(32 * i, color="#4CC9F0", lw=0.6, alpha=0.5)
+        a1.set_xlabel("foto 224×224×3 (dibagi 7×7 daerah @ 32×32 piksel)", color="#A9B8DE", fontsize=self.fs, loc="left")
+        self.box = mpatches.Rectangle((0, 0), 32, 32, fill=False, ec="#FF3D7F", lw=3)
+        a1.add_patch(self.box)
+        self.vmax = float(m.max()) or 1.0
+        self.full = m
+        self.im = a2.imshow(np.full_like(m, np.nan), cmap="magma", vmin=0, vmax=self.vmax, extent=(0, 7, 7, 0))
+        self.vals = [[a2.text(j + 0.5, i + 0.5, "", ha="center", va="center", fontsize=self.fs, weight="bold")
+                      for j in range(7)] for i in range(7)]
+        a2.set_xlabel(f"keluaran akhir 7×7 · kanal {c + 1} dari 1.280", color="#A9B8DE", fontsize=self.fs, loc="left")
+        self.dot = mpatches.Rectangle((0, 0), 1, 1, fill=False, ec="white", lw=2.5)
+        a2.add_patch(self.dot)
+        ac = f.add_subplot(gs[1, :])
+        ac.axis("off")
+        self.info = ac.text(0.01, 0.75, "", color="white", fontsize=self.fs + 2, weight="bold", va="center",
+                            transform=ac.transAxes)
+        self.info2 = ac.text(0.01, 0.3, "", color="#A9B8DE", fontsize=self.fs, va="center", transform=ac.transAxes)
+
+    def _frame_akhir(self):
+        idx = min(48, self.fr // 2)
+        r, c = divmod(idx, 7)
+        self.box.set_xy((32 * c, 32 * r))
+        self.dot.set_xy((c, r))
+        img = np.full_like(self.full, np.nan)
+        flat = img.reshape(-1)
+        flat[:idx + 1] = self.full.reshape(-1)[:idx + 1]
+        self.im.set_data(img)
+        for i in range(7):
+            for j in range(7):
+                k = i * 7 + j
+                t = self.vals[i][j]
+                if k <= idx:
+                    v = float(self.full[i, j])
+                    t.set_text(angka(v, 1))
+                    t.set_color("#071433" if v > 0.55 * self.vmax else "white")
+                else:
+                    t.set_text("")
+        v = float(self.full[r, c])
+        self.info.set_text(f"Kotak ({r + 1}, {c + 1}) dari 7×7 = {angka(v)}")
+        self.info2.set_text(f"merangkum foto baris {32 * r + 1}–{32 * r + 32}, kolom {32 * c + 1}–{32 * c + 32} "
+                            f"(32×32 = 1.024 piksel × 3 kanal) setelah 52 lapisan konvolusi; terang = ciri ini kuat di daerah itu")
         self.cv.draw_idle()
 
 
