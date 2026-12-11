@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.5)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.6)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1083,7 +1083,7 @@ class App:
         mod = [dict(key="input", text="Input", sub=f"{size}×{size}×3", fill=G), dict(key="aug", text="Augmentasi", sub="latihan saja", fill=G),
                dict(key="norm", text="Normalisasi", sub="ubah nilai → −1…1", fill=G),
                dict(key="backbone", text=f"{bb}", sub="ekstraksi fitur", fill=Y),
-               dict(key="fmap", text="Peta fitur", sub=f"7×7×{ch}", fill=Y), dict(key="gap", text="GAP", sub=f"{ch} angka", fill=R),
+               dict(key="gap", text="GAP", sub=f"{ch} angka", fill=R),
                dict(key="drop", text="Dropout", sub=fmt_num(drop), fill=R), dict(key="dense", text="Dense(1)", sub="logit z", fill=R),
                dict(key="sig", text="Sigmoid", sub="p = 0…1", fill=R), dict(key="thr", text="Threshold", sub=f"p ≥ {fmt_num(thr, 2)}", fill=U)]
         return [("A · DI LUAR MODEL — preprocessing (Langkah 4)", pre), ("B · DI DALAM MODEL — arsitektur (Langkah 5–6)", mod)]
@@ -1092,27 +1092,13 @@ class App:
         self.nb5 = ttk.Notebook(self.body)
         self.nb5.pack(fill="both", expand=True)
         t1 = ttk.Frame(self.nb5, style="Plain.TFrame", padding=6)
-        t2 = ttk.Frame(self.nb5, style="Plain.TFrame", padding=6)
         t3 = ttk.Frame(self.nb5, style="Plain.TFrame", padding=6)
         self.nb5.add(t1, text="  Alur arsitektur (klik kotak)  ")
-        self.nb5.add(t2, text="  Ekstraksi fitur  ")
         self.nb5.add(t3, text="  Ringkasan model  ")
         self.flow5 = ui.FlowCanvas(t1, self.fs, self._flow_rows(), self._block_click, height=int(330 * self.scale))
         self.flow5.pack(fill="both", expand=True)
         legend = "Biru = preprocessing · Hijau = lapisan awal · Kuning = MobileNetV2 (pretrained) · Merah = kepala baru (dilatih) · Ungu = keputusan"
         ttk.Label(t1, text=legend, style="CardMuted.TLabel").pack(anchor="w", pady=(6, 0))
-        # ekstraksi fitur
-        top = ttk.Frame(t2, style="Plain.TFrame")
-        top.pack(fill="both", expand=True)
-        fig, cv = self.embed_fig(top, height=int(250 * self.scale))
-        self._draw_feature_stages(fig)
-        cv.draw_idle()
-        br = ttk.Frame(t2, style="Plain.TFrame")
-        br.pack(fill="x", pady=4)
-        ttk.Button(br, text="Lihat peta fitur asli dari model", style="Accent.TButton",
-                   command=self._show_real_fmaps).pack(side="left")
-        ttk.Label(br, text="(butuh Langkah 4 dan 5 sudah dijalankan)", style="CardMuted.TLabel").pack(side="left", padx=8)
-        self.show_table(["Tahap", "Masuk", "Keluar", "Yang ditangkap"], K.MBV2_TABLE, height=9, parent=t2)
         # ringkasan
         self.t5_summary = t3
         self._summary5()
@@ -1122,9 +1108,7 @@ class App:
 
     def _tab5_changed(self):
         i = self.nb5.index(self.nb5.select())
-        if i == 1:
-            self.panel_set(K.FEATURE_TEXT)
-        elif i == 0:
+        if i == 0:
             self._block_click(self.flow5.sel or "backbone")
         else:
             self.panel_set([("h1", "Ringkasan model"),
@@ -1140,7 +1124,26 @@ class App:
             blocks.append(("h2", "Rumus (klik untuk penjelasan lengkap)"))
             blocks += [("f", nama, k) for nama, k in b["rumus"]]
         blocks.append(("btn", "Lihat cara kerjanya (visual)  ›", lambda k=key: self.open_how(k)))
+        if key == "backbone":
+            blocks += [(t, *rest) if t != "h1" else ("h2", *rest) for t, *rest in K.FEATURE_TEXT]
+            blocks.append(("btn", "Lihat tahap ekstraksi fitur  ›", self._open_feature_tab))
+            blocks.append(("btn", "Lihat peta fitur asli dari model  ›", self._show_real_fmaps))
         self.panel_set(blocks)
+
+    def _open_feature_tab(self):
+        def build(fr):
+            top = ttk.Frame(fr, style="Plain.TFrame")
+            top.pack(fill="both", expand=True)
+            fig, cv = self.embed_fig(top, height=int(250 * self.scale))
+            self._draw_feature_stages(fig)
+            cv.draw_idle()
+            br = ttk.Frame(fr, style="Plain.TFrame")
+            br.pack(fill="x", pady=4)
+            ttk.Button(br, text="Lihat peta fitur asli dari model", style="Accent.TButton",
+                       command=self._show_real_fmaps).pack(side="left")
+            ttk.Label(br, text="(butuh Langkah 4 dan 5 sudah dijalankan)", style="CardMuted.TLabel").pack(side="left", padx=8)
+            self.show_table(["Tahap", "Masuk", "Keluar", "Yang ditangkap"], K.MBV2_TABLE, height=9, parent=fr)
+        self.how_win.add("ekstraksi", "Ekstraksi fitur", build)
 
     def _draw_feature_stages(self, fig):
         ax = fig.add_axes([0, 0, 1, 1])
@@ -1248,7 +1251,7 @@ class App:
         self.flow5.rows = self._flow_rows()
         self.flow5.redraw()
         self._summary5()
-        self.nb5.select(2)
+        self.nb5.select(1)
 
     # ---- jendela "cara kerja" tiap kotak
     def open_how(self, key):
@@ -1287,6 +1290,8 @@ class App:
             blocks = [("h2", b["judul"]), ("p", b["ringkas"])] + [("b", s) for s in b["kerja"]]
             blocks += [("f", nama, k) for nama, k in b["rumus"]]
             p.set(blocks)
+        if key == "backbone":
+            self._open_feature_tab()
         self.how_win.add(key, b["judul"][:24], build)
 
     def _sample_img(self):
@@ -1795,9 +1800,8 @@ class App:
         self._compute7()
         self.nb7 = ttk.Notebook(self.body)
         self.nb7.pack(fill="both", expand=True)
-        t1, t2, t3, t4 = (ttk.Frame(self.nb7, style="Plain.TFrame", padding=8) for _ in range(4))
+        t1, t3, t4 = (ttk.Frame(self.nb7, style="Plain.TFrame", padding=8) for _ in range(3))
         self.nb7.add(t1, text="  Hasil & cara menghitung  ")
-        self.nb7.add(t2, text="  Kurva ROC & skor  ")
         self.nb7.add(t3, text="  Perbandingan threshold  ")
         self.nb7.add(t4, text="  Grad-CAM  ")
         # tab 1: confusion matrix interaktif + daftar metrik
@@ -1816,8 +1820,10 @@ class App:
             self.met_btns[k] = b
         self.cm_sel = None
         self.cm_hl = []
-        # tab 2: ROC + skor
-        self.fig7, self.cv7 = self.embed_fig(t2)
+        # kurva ROC & sebaran skor tidak ditampilkan, tetapi tetap dibuat untuk file "Simpan hasil"
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        self.fig7 = Figure(figsize=(10, 4))
+        self.cv7 = FigureCanvasAgg(self.fig7)
         # tab 3: perbandingan
         self.t7_cmp = t3
         # tab 4: Grad-CAM
@@ -1854,18 +1860,6 @@ class App:
         if i == 0:
             self._metric_click(self.cm_sel if self.cm_sel in K.METRICS else "sensitivitas")
         elif i == 1:
-            m = self.metrics
-            self.panel_set([("h1", "Kurva ROC dan sebaran skor"),
-                            ("h2", "Kurva ROC (kiri)"),
-                            ("p", "Setiap titik di kurva = satu threshold. Sumbu tegak = sensitivitas, sumbu datar = "
-                                  "1 − spesifisitas (alarm palsu). Kurva yang menempel ke pojok kiri atas = model bagus."),
-                            ("p", f"Titik merah = threshold yang sedang dipakai ({fmt_num(float(self.var_thr.get()), 2)})."),
-                            ("f", f"AUC = {fmt_num(m['AUC'], 3)} (luas di bawah kurva)", "auc"),
-                            ("h2", "Sebaran skor (kanan)"),
-                            ("p", "Biru = skor foto yang aslinya normal, oranye = yang aslinya pneumonia. Garis putus-putus = "
-                                  "threshold. Biru di kanan garis = FP, oranye di kiri garis = FN."),
-                            ("p", "Makin terpisah dua kelompok warna, makin mudah model membedakan.")])
-        elif i == 2:
             self.panel_set([("h1", "Perbandingan threshold"), ("p", "Tiga cara memilih threshold, semuanya dari data validasi:"),
                             ("b", "0,5: batas bawaan."), ("f", "Youden: J = Sens + Spes − 1 terbesar", "youden"),
                             ("b", "Spesifisitas maks dengan sensitivitas ≥ 95%: paling cocok untuk skrining."),
@@ -2079,7 +2073,7 @@ class App:
             p_, img, cam, prob, t_ = res
             hasil = "PNEUMONIA" if prob >= t_ else "NORMAL"
             if hasattr(self, "ba_gc") and self.ba_gc.winfo_exists():
-                self.nb7.select(3)
+                self.nb7.select(2)
                 self.ba_gc.set(img, self._overlay(img, cam), "FOTO", "GRAD-CAM")
                 self.lbl_gc.configure(text=f"Hasil: {hasil} · skor {fmt_num(prob, 3)} · threshold {fmt_num(t_, 2)} · "
                                            f"{os.path.basename(p_)}  (alat bantu belajar, bukan diagnosis)")
