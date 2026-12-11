@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.9)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.10)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1126,7 +1126,7 @@ class App:
         blocks.append(("btn", "Lihat cara kerjanya (visual)  ›", lambda k=key: self.open_how(k)))
         if key == "backbone":
             blocks += [(t, *rest) if t != "h1" else ("h2", *rest) for t, *rest in K.FEATURE_TEXT]
-            blocks.append(("btn", "Animasi 52 lapisan dengan bobot asli model  ›", self._open_jejak))
+            blocks.append(("btn", "Animasi filter Conv1 dengan bobot asli model  ›", self._open_jejak))
             blocks.append(("btn", "Lihat tahap ekstraksi fitur  ›", self._open_feature_tab))
             blocks.append(("btn", "Lihat peta fitur asli dari model  ›", self._show_real_fmaps))
         self.panel_set(blocks)
@@ -1299,7 +1299,7 @@ class App:
             self._open_jejak()
 
     def _open_jejak(self):
-        """Animasi perjalanan foto melewati 52 lapisan konvolusi dengan bobot asli model."""
+        """Animasi cara kerja filter Conv1 dengan bobot asli model."""
         import jejak_mbv2 as JM
         if not self.need(self.pp_res is not None, "Jalankan Langkah 4 dulu supaya ada foto contoh."):
             return
@@ -1331,10 +1331,10 @@ class App:
         def done(res):
             data, cek = res
             import jejak_ui
-            self.how_win.add("jejak", "Animasi 52 lapisan (bobot asli)",
+            self.how_win.add("jejak", "Animasi filter (bobot asli)",
                              lambda fr: setattr(self, "jejak_tab", jejak_ui.JejakTab(fr, self.fs, data, img, cek)))
-            self.log(f"Animasi 52 lapisan siap: skor hitungan {data['p']:.4f}" + (f", model.predict {cek:.4f}" if cek is not None else ""))
-        self.run_bg(job, done, "Menghitung 52 lapisan…")
+            self.log(f"Animasi filter siap. Cek skor hitungan {data['p']:.4f}" + (f", model.predict {cek:.4f}" if cek is not None else ""))
+        self.run_bg(job, done, "Menyiapkan animasi filter…")
 
     def _sample_img(self):
         if self.pp_res is not None:

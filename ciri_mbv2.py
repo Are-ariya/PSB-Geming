@@ -12,6 +12,8 @@ _T = {
     "miring1": np.array([[0, 1, 2], [-1, 0, 1], [-2, -1, 0]], float),
     "miring2": np.array([[-2, -1, 0], [-1, 0, 1], [0, 1, 2]], float),
     "titik": np.array([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]], float),
+    "garis_datar": np.array([[-1, -1, -1], [2, 2, 2], [-1, -1, -1]], float),
+    "garis_tegak": np.array([[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]], float),
     "halus": np.array([[1, 2, 1], [2, 4, 2], [1, 2, 1]], float),
 }
 _LABEL_K = {
@@ -20,6 +22,8 @@ _LABEL_K = {
     "miring1": ("tepi miring", "tulang iga yang melengkung"),
     "miring2": ("tepi miring", "tulang iga yang melengkung"),
     "titik": ("titik terang", "bintik kecil, ujung pembuluh darah"),
+    "garis_datar": ("garis mendatar terang", "tulang iga"),
+    "garis_tegak": ("garis tegak terang", "tulang belakang, tepi jantung"),
     "halus": ("terang-gelap halus", "kecerahan rata-rata daerah (paru gelap, tulang terang)"),
 }
 
@@ -51,6 +55,8 @@ def tebak(akt, gambar, kernel=None):
     Hasil: (label pendek, contoh anatomi, cara menebak)."""
     a = np.maximum(np.asarray(akt, float), 0)
     h = a.shape[0]
+    if kernel is not None and float(np.abs(kernel).max()) < 0.05:
+        return ("filter kosong (bobot ≈ 0)", "filter ini hampir tidak dipakai model", "semua bobotnya mendekati 0")
     if a.max() <= 1e-9:
         return ("tidak aktif", "kanal ini tidak menyala di foto ini", "peta bernilai 0")
     g = _turun(gambar, h)
