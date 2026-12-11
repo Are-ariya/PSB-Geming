@@ -183,3 +183,108 @@ class JejakTab:
         self.sum.set_text(f"= Σ {angka(float(self.raw[oy, ox, k]))}")
         self.sub.set_text(f"titik ({oy + 1}, {ox + 1}) dari 112×112  ·  setelah BN + ReLU6 = {angka(float(self.akhir[oy, ox, k]))}")
         self.cv.draw_idle()
+
+
+# ====================================================================== tabel filter per tahap
+TAHAPAN = [  # (judul, lapisan terakhir tahap ini, lapisan-lapisan di tahap ini)
+    ("Conv awal 3×3", "Conv1", ["Conv1"]),
+    ("Blok 1", "expanded_conv_project", ["expanded_conv_"]),
+    ("Blok 2–3", "block_2_project", ["block_1_", "block_2_"]),
+    ("Blok 4–6", "block_5_project", ["block_3_", "block_4_", "block_5_"]),
+    ("Blok 7–10", "block_9_project", ["block_6_", "block_7_", "block_8_", "block_9_"]),
+    ("Blok 11–13", "block_12_project", ["block_10_", "block_11_", "block_12_"]),
+    ("Blok 14–16", "block_15_project", ["block_13_", "block_14_", "block_15_"]),
+    ("Blok 17", "block_16_project", ["block_16_"]),
+    ("Conv 1×1 (out_relu)", "Conv_1", ["Conv_1"]),
+]
+
+
+class TabelTahap:
+    def __init__(self, parent, fs, data, img):
+        import tkinter as tk
+        self.fs, self.d, self.img = fs, data, img
+        self.x = data["masuk"][:, :, 0]
+        self.by = {r["nama"]: r for r in data["lapisan"]}
+        top = ttk.Frame(parent, style="Plain.TFrame")
+        top.pack(fill="x", pady=(0, 6))
+        ttk.Label(top, text="Tahap:", style="Card.TLabel").pack(side="left")
+        self.cb = ttk.Combobox(top, values=[t[0] for t in TAHAPAN], state="readonly", width=24)
+        self.cb.pack(side="left", padx=6)
+        self.cb.bind("<<ComboboxSelected>>", lambda e: self.isi(self.cb.current()))
+        self.info = ttk.Label(top, text="", style="CardMuted.TLabel")
+        self.info.pack(side="left", padx=10)
+        body = ttk.Frame(parent, style="Plain.TFrame")
+        body.pack(fill="both", expand=True)
+        kiri = ttk.Frame(body, style="Plain.TFrame")
+        kiri.pack(side="left", fill="both", expand=True)
+        cols = ("kanal", "tangkap", "contoh", "aktif", "bobot")
+        self.tv = ttk.Treeview(kiri, columns=cols, show="headings", height=18)
+        for c, judul, w in zip(cols, ("Kanal", "Yang ditangkap (perkiraan)", "Contoh", "Seberapa aktif", "Bobot"),
+                               (70, 230, 300, 110, 210)):
+            self.tv.heading(c, text=judul)
+            self.tv.column(c, width=w, anchor="center" if c in ("kanal", "aktif") else "w")
+        sb = ttk.Scrollbar(kiri, command=self.tv.yview)
+        self.tv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tv.pack(fill="both", expand=True)
+        self.tv.bind("<<TreeviewSelect>>", lambda e: self.lihat())
+        kanan = ttk.Frame(body, style="Plain.TFrame")
+        kanan.pack(side="left", fill="both")
+        self.fig = Figure(figsize=(4.6, 4.8), dpi=100)
+        self.cv = FigureCanvasTkAgg(self.fig, master=kanan)
+        self.cv.get_tk_widget().pack(fill="both", expand=True)
+        ttk.Label(parent, style="CardMuted.TLabel", wraplength=1100, justify="left",
+                  text=("Tabel diurutkan dari kanal yang paling aktif pada foto ini. 'Yang ditangkap' adalah perkiraan otomatis "
+                        "dari letak dan bentuk bagian yang menyala (model tidak memberi nama filternya). Klik satu baris untuk "
+                        "melihat petanya di atas foto.")).pack(anchor="w", pady=(4, 0))
+        self.cb.current(1)
+        self.isi(1)
+
+    def isi(self, i):
+        judul, akhir, awalan = TAHAPAN[i]
+        r = self.by[akhir]
+        self.peta = r.get("setelah_add", r["keluar"])
+        if akhir == "Conv1":
+            self.peta = r["keluar"]
+        anggota = [x for x in self.d["lapisan"] if any(x["nama"].startswith(a) for a in awalan)]
+        dibuka = sum(x["latih"] for x in anggota)
+        status = ("bawaan ImageNet (dibekukan)" if dibuka == 0 else
+                  "disetel saat fine-tuning" if dibuka == len(anggota) else f"{dibuka} dari {len(anggota)} lapisan disetel")
+        h, c = self.peta.shape[0], self.peta.shape[2]
+        self.info.configure(text=f"Keluaran {h}×{h}×{c} · {c} kanal · {len(anggota)} lapisan konvolusi · bobot {status}")
+        pos = np.maximum(self.peta, 0)
+        aktif = pos.reshape(-1, c).mean(0)
+        top = float(aktif.max()) or 1.0
+        self.tv.delete(*self.tv.get_children())
+        kern = r["w"].sum(axis=2) if akhir == "Conv1" else None
+        for k in np.argsort(aktif)[::-1]:
+            kk = kern[:, :, k] if kern is not None else None
+            if kk is not None and float(np.abs(kk).max()) < 0.05:
+                lab = ("filter warna (≈0 di X-ray)", "bobot R, G, B saling meniadakan") if float(np.abs(r["w"][:, :, :, k]).max()) > 0.1 \
+                    else ("filter kosong (bobot ≈ 0)", "hampir tidak dipakai model")
+            else:
+                lab = CI.tebak(pos[:, :, k], self.x, kk)[:2]
+            batang = "█" * int(round(10 * aktif[k] / top))
+            self.tv.insert("", "end", iid=str(k), values=(k + 1, lab[0], lab[1], f"{batang} {angka(float(aktif[k]))}", status))
+        first = self.tv.get_children()[0]
+        self.tv.selection_set(first)
+        self.tv.see(first)
+
+    def lihat(self):
+        sel = self.tv.selection()
+        if not sel:
+            return
+        k = int(sel[0])
+        m = np.maximum(self.peta[:, :, k], 0)
+        h = m.shape[0]
+        f = self.fig
+        f.clear()
+        a = f.add_subplot(111)
+        a.imshow(self.img)
+        a.imshow(np.kron(m, np.ones((224 // h, 224 // h))), cmap="magma", alpha=0.6,
+                 vmin=0, vmax=float(m.max()) or 1.0)
+        vals = self.tv.item(sel[0], "values")
+        a.set_title(f"Kanal {k + 1} ({h}×{h}): {vals[1]}", fontsize=self.fs - 1)
+        a.axis("off")
+        f.tight_layout()
+        self.cv.draw_idle()

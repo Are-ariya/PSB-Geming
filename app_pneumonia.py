@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.10)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.11)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1126,7 +1126,7 @@ class App:
         blocks.append(("btn", "Lihat cara kerjanya (visual)  ›", lambda k=key: self.open_how(k)))
         if key == "backbone":
             blocks += [(t, *rest) if t != "h1" else ("h2", *rest) for t, *rest in K.FEATURE_TEXT]
-            blocks.append(("btn", "Animasi filter Conv1 dengan bobot asli model  ›", self._open_jejak))
+            blocks.append(("btn", "Animasi filter Conv1 + tabel filter per tahap  ›", self._open_jejak))
             blocks.append(("btn", "Lihat tahap ekstraksi fitur  ›", self._open_feature_tab))
             blocks.append(("btn", "Lihat peta fitur asli dari model  ›", self._show_real_fmaps))
         self.panel_set(blocks)
@@ -1331,6 +1331,8 @@ class App:
         def done(res):
             data, cek = res
             import jejak_ui
+            self.how_win.add("tabel_tahap", "Tabel filter per tahap",
+                             lambda fr: setattr(self, "tabel_tahap", jejak_ui.TabelTahap(fr, self.fs, data, img)))
             self.how_win.add("jejak", "Animasi filter (bobot asli)",
                              lambda fr: setattr(self, "jejak_tab", jejak_ui.JejakTab(fr, self.fs, data, img, cek)))
             self.log(f"Animasi filter siap. Cek skor hitungan {data['p']:.4f}" + (f", model.predict {cek:.4f}" if cek is not None else ""))
