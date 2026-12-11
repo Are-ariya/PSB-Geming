@@ -488,8 +488,9 @@ class StrideTab:
         f.text(0.03, 0.95, f"{judul}:  {n}×{n} → {o}×{o}", color="white", fontsize=self.fs + 4, weight="bold")
         f.text(0.03, 0.905, f"O = ⌊({n} + 2·{p} − 3) / {s}⌋ + 1 = ⌊{n + 2 * p - 3} / {s}⌋ + 1 = {o}     ·     filter: {self.nama}",
                color="#A9B8DE", fontsize=self.fs)
-        a = f.add_axes([0.03, 0.12, 0.5, 0.74])
-        b = f.add_axes([0.58, 0.32, 0.38, 0.54])
+        a = f.add_axes([0.02, 0.12, 0.44, 0.74])
+        kx = f.add_axes([0.495, 0.40, 0.15, 0.27])
+        b = f.add_axes([0.70, 0.32, 0.28, 0.54])
         for ax, size in ((a, npd), (b, o)):
             ax.set_xlim(-0.5, size - 0.5)
             ax.set_ylim(size - 0.5, -0.5)
@@ -529,6 +530,26 @@ class StrideTab:
                                                fc=(1, 0.24, 0.5, al) if v > 0 else (0.3, 0.79, 0.94, al), ec="none"))
                 b.text(xx, yy, angka(v, 1), ha="center", va="center", fontsize=fz - 1, color="#071433", weight="bold")
         b.add_patch(mpatches.Rectangle((ox - 0.5, oy - 0.5), 1, 1, fill=False, ec="white", lw=2.2))
+        # filter pengali di tengah
+        kx.set_xlim(-0.5, 2.5)
+        kx.set_ylim(2.5, -0.5)
+        kx.set_aspect("equal")
+        kx.axis("off")
+        klim = float(np.abs(self.k).max()) or 1.0
+        for r in range(3):
+            for c in range(3):
+                v = float(self.k[r, c])
+                al = 0.3 + 0.7 * min(1, abs(v) / klim)
+                kx.add_patch(mpatches.Rectangle((c - 0.46, r - 0.46), 0.92, 0.92,
+                                                fc=(1, 0.24, 0.5, al) if v > 0 else ((0.3, 0.79, 0.94, al) if v < 0 else (0.13, 0.2, 0.4, 1)),
+                                                ec="none"))
+                kx.text(c, r, angka(v), ha="center", va="center", fontsize=self.fs, weight="bold",
+                        color="#071433" if v != 0 else "white")
+        kx.text(1, -0.85, "Filter 3×3 (pengali)", ha="center", color="white", fontsize=self.fs, weight="bold")
+        kx.text(1, 3.0, "9 angka di kotak merah × 9 bobot ini,\nlalu dijumlah", ha="center", va="top", color="#A9B8DE",
+                fontsize=self.fs - 2)
+        kx.text(-1.05, 1, "×", ha="center", va="center", color="white", fontsize=self.fs + 10, weight="bold")
+        kx.text(3.05, 1, "=", ha="center", va="center", color="white", fontsize=self.fs + 10, weight="bold")
         b.text(-0.5, -0.9, f"Keluar {o}×{o}", color="#FF3D7F", fontsize=self.fs, weight="bold")
         b.text(-0.5, o - 0.5 + 0.9, f"posisi {self.i + 1} dari {o * o}   ·   Σ = {angka(vals[self.i])}", color="white",
                fontsize=self.fs, va="top")
