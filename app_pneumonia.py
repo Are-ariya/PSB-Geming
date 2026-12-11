@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.7)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.8)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1126,6 +1126,7 @@ class App:
         blocks.append(("btn", "Lihat cara kerjanya (visual)  ›", lambda k=key: self.open_how(k)))
         if key == "backbone":
             blocks += [(t, *rest) if t != "h1" else ("h2", *rest) for t, *rest in K.FEATURE_TEXT]
+            blocks.append(("btn", "Animasi 52 lapisan dengan bobot asli model  ›", self._open_jejak))
             blocks.append(("btn", "Lihat tahap ekstraksi fitur  ›", self._open_feature_tab))
             blocks.append(("btn", "Lihat peta fitur asli dari model  ›", self._show_real_fmaps))
         self.panel_set(blocks)
@@ -1293,6 +1294,47 @@ class App:
         if key == "backbone":
             self._open_feature_tab()
         self.how_win.add(key, b["judul"][:24], build)
+        if key == "backbone" and self.pp_res is not None and (
+                self.model is not None or os.path.exists(os.path.join(OUT_DIR, "model_pneumonia.keras"))):
+            self._open_jejak()
+
+    def _open_jejak(self):
+        """Animasi perjalanan foto melewati 52 lapisan konvolusi dengan bobot asli model."""
+        import jejak_mbv2 as JM
+        if not self.need(self.pp_res is not None, "Jalankan Langkah 4 dulu supaya ada foto contoh."):
+            return
+        path = os.path.join(OUT_DIR, "model_pneumonia.keras")
+        if not self.need(self.model is not None or os.path.exists(path),
+                         "Belum ada model. Jalankan Langkah 5–6, atau muat model tersimpan di Langkah 7."):
+            return
+        img = np.asarray(self.pp_res["img"]).astype(np.uint8)
+        model = self.model
+
+        def job():
+            src = None
+            if model is not None:
+                try:
+                    src = JM.dari_model(model)
+                    data = JM.jejak(*src, img)
+                except Exception:
+                    src = None
+            if src is None:
+                data = JM.jejak(*JM.dari_file(path), img)
+            cek = None
+            if model is not None:
+                try:
+                    cek = float(np.ravel(model.predict(img[None].astype("float32"), verbose=0))[0])
+                except Exception:
+                    cek = None
+            return data, cek
+
+        def done(res):
+            data, cek = res
+            import jejak_ui
+            self.how_win.add("jejak", "Animasi 52 lapisan (bobot asli)",
+                             lambda fr: setattr(self, "jejak_tab", jejak_ui.JejakTab(fr, self.fs, data, img, cek)))
+            self.log(f"Animasi 52 lapisan siap: skor hitungan {data['p']:.4f}" + (f", model.predict {cek:.4f}" if cek is not None else ""))
+        self.run_bg(job, done, "Menghitung 52 lapisan…")
 
     def _sample_img(self):
         if self.pp_res is not None:
