@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.12)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.13)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1121,8 +1121,19 @@ class App:
         if key == "backbone":
             blocks += [(t, *rest) if t != "h1" else ("h2", *rest) for t, *rest in K.FEATURE_TEXT]
             blocks.append(("btn", "Animasi 224×224×3 → 7×7×1280 + tabel filter  ›", self._open_jejak))
+            blocks.append(("btn", "Animasi konvolusi stride 2  ›", self._open_stride))
             blocks.append(("btn", "Lihat tahap ekstraksi fitur  ›", self._open_feature_tab))
         self.panel_set(blocks)
+
+    def _open_stride(self):
+        """Animasi grid: konvolusi klasik vs padding vs stride 2 (tidak butuh model)."""
+        import jejak_ui
+        if self.pp_res is not None:
+            x = np.asarray(self.pp_res["img"])[:, :, 0].astype(np.float32) / 127.5 - 1
+        else:
+            x = self._sample_img()[:, :, 0].astype(np.float32) / 127.5 - 1
+        self.how_win.add("stride", "Animasi stride 2",
+                         lambda fr: setattr(self, "stride_tab", jejak_ui.StrideTab(fr, self.fs, x)))
 
     def _open_feature_tab(self):
         def build(fr):
@@ -1320,6 +1331,10 @@ class App:
             import jejak_ui
             self.how_win.add("tabel_tahap", "Tabel filter per tahap",
                              lambda fr: setattr(self, "tabel_tahap", jejak_ui.TabelTahap(fr, self.fs, data, img)))
+            k1 = data["lapisan"][0]["w"].sum(axis=2)[:, :, 0]
+            self.how_win.add("stride", "Animasi stride 2",
+                             lambda fr: setattr(self, "stride_tab", jejak_ui.StrideTab(
+                                 fr, self.fs, data["masuk"][:, :, 0], k1, "filter ke-1 Conv1 (bobot asli)")))
             self.how_win.add("jejak", "Animasi foto → 7×7×1280",
                              lambda fr: setattr(self, "jejak_tab", jejak_ui.JejakTab(fr, self.fs, data, img, cek)))
             self.log(f"Animasi filter siap. Cek skor hitungan {data['p']:.4f}" + (f", model.predict {cek:.4f}" if cek is not None else ""))

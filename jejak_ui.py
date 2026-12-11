@@ -386,3 +386,156 @@ class TabelTahap:
         a.axis("off")
         f.tight_layout()
         self.cv.draw_idle()
+
+
+# ====================================================================== animasi stride 2
+MODES = [("Klasik (P=0, S=1)", 0, 1), ("Padding (P=1, S=1)", 1, 1), ("Stride 2 (P=1, S=2)", 1, 2)]
+
+
+class StrideTab:
+    """Demo grid kecil: konvolusi klasik vs padding vs stride 2, dengan potongan foto X-ray asli."""
+
+    def __init__(self, parent, fs, x224, kernel=None, nama_filter="tepi tegak (Sobel)"):
+        self.fs = fs
+        # potongan 8×8 dari daerah paru yang paling banyak tepinya (rata-rata blok 6×6 piksel)
+        best, by, bx = -1, 80, 40
+        for y in range(40, 150, 4):
+            for x in range(20, 110, 4):
+                p = x224[y:y + 48, x:x + 48].reshape(8, 6, 8, 6).mean((1, 3))
+                g = float(np.abs(np.diff(p, axis=1)).mean())
+                if g > best:
+                    best, by, bx = g, y, x
+        self.patch = x224[by:by + 48, bx:bx + 48].reshape(8, 6, 8, 6).mean((1, 3))
+        self.k = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], float) if kernel is None else np.asarray(kernel, float)
+        self.nama = nama_filter
+        self.m, self.n, self.i, self.play = 2, 8, 0, True
+        bar = ttk.Frame(parent, style="Plain.TFrame")
+        bar.pack(fill="x", pady=(0, 4))
+        self.bm = []
+        for j, (t, _, _) in enumerate(MODES):
+            b = ttk.Button(bar, text=t, command=lambda j=j: self.set(m=j))
+            b.pack(side="left", padx=(0, 4))
+            self.bm.append(b)
+        ttk.Label(bar, text="   Masuk:", style="Card.TLabel").pack(side="left")
+        self.bn = []
+        for n in (8, 7):
+            b = ttk.Button(bar, text=f"{n}×{n}" + (" (ganjil)" if n == 7 else ""), command=lambda n=n: self.set(n=n))
+            b.pack(side="left", padx=(4, 0))
+            self.bn.append((n, b))
+        ttk.Button(bar, text="Ulang", command=lambda: self.set()).pack(side="right")
+        ttk.Button(bar, text="Satu langkah", command=self.step).pack(side="right", padx=4)
+        self.bp = ttk.Button(bar, text="⏸ Jeda", style="Accent.TButton", command=self.toggle)
+        self.bp.pack(side="right")
+        self.ket = ttk.Label(parent, style="CardMuted.TLabel", wraplength=1100, justify="left", text="")
+        self.ket.pack(side="bottom", anchor="w", pady=(4, 0))
+        self.fig = Figure(figsize=(11, 6.2), dpi=100, facecolor="#0D1F4A")
+        self.cv = FigureCanvasTkAgg(self.fig, master=parent)
+        self.cv.get_tk_widget().pack(fill="both", expand=True)
+        self.set()
+        self._tick()
+
+    # ---------------------------------------------------------------- kontrol
+    def set(self, m=None, n=None):
+        if m is not None:
+            self.m = m
+        if n is not None:
+            self.n = n
+        self.i = 0
+        for j, b in enumerate(self.bm):
+            b.configure(style="Accent.TButton" if j == self.m else "TButton")
+        for nn, b in self.bn:
+            b.configure(style="Accent.TButton" if nn == self.n else "TButton")
+        self._draw()
+
+    def toggle(self):
+        self.play = not self.play
+        self.bp.configure(text="⏸ Jeda" if self.play else "▶ Putar")
+
+    def step(self):
+        self.play = False
+        self.bp.configure(text="▶ Putar")
+        self.i = (self.i + 1) % (self.out() ** 2)
+        self._draw()
+
+    def out(self):
+        _, p, s = MODES[self.m]
+        return (self.n + 2 * p - 3) // s + 1
+
+    def _tick(self):
+        w = self.cv.get_tk_widget()
+        if not w.winfo_exists():
+            return
+        if self.play:
+            self.i = (self.i + 1) % (self.out() ** 2)
+            self._draw()
+        w.after(900, self._tick)
+
+    # ---------------------------------------------------------------- gambar
+    def _val(self, y, x, p):
+        yy, xx = y - p, x - p
+        if 0 <= yy < self.n and 0 <= xx < self.n:
+            return float(self.patch[yy, xx])
+        return None
+
+    def _draw(self):
+        f = self.fig
+        f.clear()
+        judul, p, s = MODES[self.m]
+        n, o = self.n, self.out()
+        npd = n + 2 * p
+        oy, ox = divmod(self.i, o)
+        wy, wx = oy * s, ox * s
+        f.text(0.03, 0.95, f"{judul}:  {n}×{n} → {o}×{o}", color="white", fontsize=self.fs + 4, weight="bold")
+        f.text(0.03, 0.905, f"O = ⌊({n} + 2·{p} − 3) / {s}⌋ + 1 = ⌊{n + 2 * p - 3} / {s}⌋ + 1 = {o}     ·     filter: {self.nama}",
+               color="#A9B8DE", fontsize=self.fs)
+        a = f.add_axes([0.03, 0.12, 0.5, 0.74])
+        b = f.add_axes([0.58, 0.32, 0.38, 0.54])
+        for ax, size in ((a, npd), (b, o)):
+            ax.set_xlim(-0.5, size - 0.5)
+            ax.set_ylim(size - 0.5, -0.5)
+            ax.set_aspect("equal")
+            ax.axis("off")
+        fz = max(7, self.fs - (2 if npd > 8 else 0))
+        for y in range(npd):
+            for x in range(npd):
+                v = self._val(y, x, p)
+                if v is None:
+                    a.add_patch(mpatches.Rectangle((x - 0.45, y - 0.45), 0.9, 0.9, fill=False, ec="#4CC9F0", ls="--"))
+                    a.text(x, y, "0", ha="center", va="center", color="#4CC9F0", fontsize=fz)
+                else:
+                    g = (v + 1) / 2
+                    a.add_patch(mpatches.Rectangle((x - 0.45, y - 0.45), 0.9, 0.9, fc=(g, g, g), ec="none"))
+                    a.text(x, y, angka(v), ha="center", va="center", fontsize=fz - 1, color="#071433" if g > 0.55 else "white")
+                if p == 0 and (y in (0, npd - 1) or x in (0, npd - 1)):
+                    a.add_patch(mpatches.Rectangle((x - 0.45, y - 0.45), 0.9, 0.9, fc="#4CC9F0", alpha=0.25, ec="none"))
+        a.add_patch(mpatches.Rectangle((wx - 0.5, wy - 0.5), 3, 3, fill=False, ec="#FF3D7F", lw=3))
+        a.plot(wx + 1, wy + 1, "o", color="#FF3D7F", ms=7)
+        a.text(-0.5, npd - 0.5 + 0.9, f"Masuk {n}×{n}" + (" + padding nol" if p else ""), color="white",
+               fontsize=self.fs, weight="bold", va="top")
+        lim = 1e-6
+        vals = {}
+        for i in range(o * o):
+            yy, xx = divmod(i, o)
+            sm = sum((self._val(yy * s + r, xx * s + c, p) or 0.0) * self.k[r, c] for r in range(3) for c in range(3))
+            vals[i] = sm
+            lim = max(lim, abs(sm))
+        for i in range(o * o):
+            yy, xx = divmod(i, o)
+            b.add_patch(mpatches.Rectangle((xx - 0.45, yy - 0.45), 0.9, 0.9, fill=False, ec="#22386E"))
+            if i <= self.i:
+                v = vals[i]
+                al = 0.25 + 0.75 * min(1, abs(v) / lim)
+                b.add_patch(mpatches.Rectangle((xx - 0.45, yy - 0.45), 0.9, 0.9,
+                                               fc=(1, 0.24, 0.5, al) if v > 0 else (0.3, 0.79, 0.94, al), ec="none"))
+                b.text(xx, yy, angka(v, 1), ha="center", va="center", fontsize=fz - 1, color="#071433", weight="bold")
+        b.add_patch(mpatches.Rectangle((ox - 0.5, oy - 0.5), 1, 1, fill=False, ec="white", lw=2.2))
+        b.text(-0.5, -0.9, f"Keluar {o}×{o}", color="#FF3D7F", fontsize=self.fs, weight="bold")
+        b.text(-0.5, o - 0.5 + 0.9, f"posisi {self.i + 1} dari {o * o}   ·   Σ = {angka(vals[self.i])}", color="white",
+               fontsize=self.fs, va="top")
+        teks = [f"Klasik, tanpa padding: pusat filter 3×3 tidak bisa berada di cincin terluar (diarsir biru), jadi hilang 1 baris "
+                f"dan 1 kolom di SETIAP sisi: {n} menjadi {o}.",
+                f"Padding 1: cincin nol di sekeliling membuat filter bisa berpusat di setiap piksel, termasuk tepi. Ukuran tetap {n}.",
+                f"Stride 2: tetap dengan padding, tetapi filter melompat 2 kotak setiap geser, jadi posisinya tinggal separuh: "
+                f"{n} menjadi {o}" + (" (dibulatkan ke bawah)." if n % 2 else ". Di MobileNetV2 ini terjadi 5 kali: 224 → 112 → 56 → 28 → 14 → 7.")]
+        self.ket.configure(text=teks[self.m] + "  Angka masuk adalah potongan 8×8 asli dari foto X-ray (sudah dinormalisasi −1…1).")
+        self.cv.draw_idle()
