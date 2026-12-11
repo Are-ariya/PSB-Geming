@@ -8,6 +8,7 @@ from matplotlib.figure import Figure
 from matplotlib import patches as mpatches
 
 import ui
+import ciri_mbv2 as CI
 
 C = ui.C
 KEC = {"Pelan": 260, "Sedang": 140, "Cepat": 70}
@@ -148,14 +149,19 @@ class JejakTab:
             w = r["w"][:, :, :, self.ch]
             kontrib = np.abs(w).sum((0, 1)) * np.abs(r["masuk"]).reshape(-1, r["cin"]).mean(0)
             self.cin = int(np.argmax(kontrib))
-        gs = f.add_gridspec(3, 8, height_ratios=[3.2, 0.42, 1], hspace=0.3, wspace=0.35, top=0.93, bottom=0.06)
+        self.gam = self.d["masuk"][:, :, 0]
+        self.lab = CI.tebak(out[:, :, self.ch], self.gam, self._kern(self.ch))
+        f.suptitle(f"Filter ke-{self.ch + 1} dari {r['cout']}: {self.lab[0]}   ·   {self.lab[1]}",
+                   fontsize=self.fs + 1, weight="bold", x=0.02, ha="left", y=0.995)
+        gs = f.add_gridspec(3, 8, height_ratios=[3.0, 1.25, 1.05], hspace=0.42, wspace=0.4, top=0.9, bottom=0.03,
+                            left=0.02, right=0.98)
         self.ax_in = f.add_subplot(gs[0, 0:3])
         self.ax_w = f.add_subplot(gs[0, 3:5])
         self.ax_out = f.add_subplot(gs[0, 5:8])
         xin = r["masuk"][:, :, self.cin]
         if s == 1:
             self.ax_in.imshow(r["masuk"][:, :, 0], cmap="gray", vmin=-1, vmax=1)
-            self.ax_in.set_title("Masuk: foto ternormalisasi (3 kanal)", fontsize=self.fs - 1)
+            self.ax_in.set_title("Masuk: foto ternormalisasi", fontsize=self.fs - 1)
         else:
             self.ax_in.imshow(xin, cmap="magma")
             self.ax_in.set_title(f"Masuk {r['hin']}×{r['hin']}×{r['cin']} · kanal {self.cin + 1}", fontsize=self.fs - 1)
@@ -171,20 +177,77 @@ class JejakTab:
         self.ax_out.axis("off")
         self.dot = mpatches.Rectangle((0, 0), 1, 1, fill=False, ec="#22D3EE", lw=1.8)
         self.ax_out.add_patch(self.dot)
+        # baris hitungan
+        self.ax_c = f.add_subplot(gs[1, 0:5])
+        self.ax_c.axis("off")
+        self.ax_c.set_xlim(0, 1)
+        self.ax_c.set_ylim(0, 1)
+        self._siap_hitung()
+        ax_l = f.add_subplot(gs[1, 5:8])
+        ax_l.axis("off")
+        ax_l.text(0, 0.95, f"Yang ditangkap kanal {self.ch + 1}:", fontsize=self.fs - 1, color="#475569", va="top",
+                  transform=ax_l.transAxes)
+        ax_l.text(0, 0.68, self.lab[0], fontsize=self.fs + 2, weight="bold", color="#BE123C", va="top", transform=ax_l.transAxes)
+        ax_l.text(0, 0.36, "contoh: " + self.lab[1], fontsize=self.fs - 1, va="top", transform=ax_l.transAxes, wrap=True)
+        ax_l.text(0, 0.08, "dasar tebakan: " + self.lab[2], fontsize=self.fs - 3, color="#64748B", va="top",
+                  transform=ax_l.transAxes, wrap=True)
         top8 = np.argsort(flat.std(0))[::-1][:8]
         self.small = []
         for j, c in enumerate(top8):
             a = f.add_subplot(gs[2, j])
             a.imshow(out[:, :, c], cmap="magma")
-            a.set_title(f"kanal {c + 1}", fontsize=self.fs - 2)
+            lb = CI.tebak(out[:, :, c], self.gam, self._kern(c))[0]
+            a.set_title(f"kanal {c + 1}\n{lb}", fontsize=self.fs - 3)
             a.axis("off")
             a.set_visible(False)
             self.small.append(a)
-        at = f.add_subplot(gs[1, :])
-        at.axis("off")
-        self.txt = at.text(0.5, 0.5, "", ha="center", va="center", fontsize=self.fs, color="#0F172A", transform=at.transAxes)
-        f.text(0.5, 0.005, f"8 dari {r['cout']} peta keluar yang polanya paling jelas", ha="center", fontsize=self.fs - 2, color="#475569")
+        self.txt = None
         self._panel_lapisan(r, s)
+
+    def _kern(self, c):
+        r = self.r
+        if r["jenis"] == "dw":
+            return r["w"][:, :, c, 0]
+        if r["jenis"] == "3x3":
+            return r["w"][:, :, :, c].sum(2)
+        return None
+
+    def _siap_hitung(self):
+        ax, r = self.ax_c, self.r
+        self.cells_in, self.cells_w, self.terms = [], [], []
+        if r["k"] == 3:
+            cw = 0.075
+            for i in range(3):
+                for j in range(3):
+                    x0, y0 = 0.02 + j * cw, 0.68 - i * 0.3
+                    rc = mpatches.Rectangle((x0, y0), cw * 0.95, 0.27, transform=ax.transAxes, fc="#E2E8F0", ec="white")
+                    ax.add_patch(rc)
+                    t = ax.text(x0 + cw * 0.47, y0 + 0.135, "", ha="center", va="center", fontsize=self.fs - 2,
+                                transform=ax.transAxes)
+                    self.cells_in.append((rc, t))
+            ax.text(0.27, 0.5, "×", ha="center", va="center", fontsize=self.fs + 4, transform=ax.transAxes)
+            kern = self._kern(self.ch) if r["jenis"] == "dw" else r["w"][:, :, 0, self.ch]
+            lim = float(np.abs(kern).max()) or 1
+            for i in range(3):
+                for j in range(3):
+                    x0, y0 = 0.31 + j * cw, 0.68 - i * 0.3
+                    v = float(kern[i, j])
+                    col = (1, 1 - min(1, v / lim) * 0.6, 1 - min(1, v / lim) * 0.6) if v > 0 else \
+                        (1 + max(-1, v / lim) * 0.6, 1 + max(-1, v / lim) * 0.35, 1)
+                    ax.add_patch(mpatches.Rectangle((x0, y0), cw * 0.95, 0.27, transform=ax.transAxes, fc=col, ec="white"))
+                    ax.text(x0 + cw * 0.47, y0 + 0.135, angka(v), ha="center", va="center", fontsize=self.fs - 2,
+                            weight="bold", transform=ax.transAxes)
+            sub = "kanal R saja; + kanal G dan B" if r["jenis"] == "3x3" else "9 bobot asli kanal ini"
+            ax.text(0.31, -0.08, f"bobot ({sub})", fontsize=self.fs - 3, color="#64748B", transform=ax.transAxes)
+            ax.text(0.02, -0.08, "angka masuk (kotak biru muda)", fontsize=self.fs - 3, color="#64748B", transform=ax.transAxes)
+            self.hasil = ax.text(0.57, 0.5, "", va="center", fontsize=self.fs, transform=ax.transAxes)
+        else:
+            ax.text(0.0, 0.97, f"1×1: {r['cin']} angka di satu titik × {r['cin']} bobot, lalu dijumlah (6 suku terbesar):",
+                    fontsize=self.fs - 2, color="#475569", va="top", transform=ax.transAxes)
+            for i in range(6):
+                self.terms.append(ax.text(0.0 + (i % 2) * 0.5, 0.74 - (i // 2) * 0.22, "", fontsize=self.fs - 2,
+                                          transform=ax.transAxes, va="center"))
+            self.hasil = ax.text(0.0, -0.04, "", fontsize=self.fs - 1, weight="bold", transform=ax.transAxes, va="bottom")
 
     def _gambar_bobot(self):
         r, ax = self.r, self.ax_w
@@ -245,8 +308,32 @@ class JejakTab:
         self.dot.set_width(dv)
         self.dot.set_height(dv)
         mentah, bn, keluar = r["mentah"][y, x, self.ch], r["bn"][y, x, self.ch], r["keluar"][y, x, self.ch]
-        akt = "ReLU6" if r["relu"] else "tanpa ReLU (linear)"
-        self.txt.set_text(f"titik ({y + 1}, {x + 1}):  Σ(masuk × bobot) = {angka(mentah)}  →  BN = {angka(bn)}  →  {akt} = {angka(keluar)}")
+        akt = "ReLU6" if r["relu"] else "tanpa ReLU"
+        xin = r["masuk"]
+        if k == 3:
+            ch_in = 0 if r["jenis"] == "3x3" else self.ch
+            for i in range(3):
+                for j in range(3):
+                    if st == 2:
+                        yy, xx = 2 * y + i, 2 * x + j
+                    else:
+                        yy, xx = y + i - 1, x + j - 1
+                    inside = 0 <= yy < xin.shape[0] and 0 <= xx < xin.shape[1]
+                    v = float(xin[yy, xx, ch_in]) if inside else 0.0
+                    rc, tt = self.cells_in[i * 3 + j]
+                    tt.set_text(angka(v) if inside else "0 (pad)")
+                    g = 0.55 + 0.4 * max(-1, min(1, v / 3)) if r["jenis"] != "3x3" else (v + 1) / 2
+                    g = max(0.05, min(0.95, g))
+                    rc.set_facecolor((g * 0.85, g * 0.92, 1.0))
+            self.hasil.set_text(f"= Σ {angka(mentah)}\n→ BN {angka(bn)}\n→ {akt} {angka(keluar)}")
+        else:
+            vec = xin[y, x, :]
+            wv = r["w"][0, 0, :, self.ch]
+            prod = vec * wv
+            top = np.argsort(np.abs(prod))[::-1][:6]
+            for tt, c in zip(self.terms, top):
+                tt.set_text(f"k{c + 1}: {angka(float(vec[c]))} × {angka(float(wv[c]))} = {angka(float(prod[c]))}")
+            self.hasil.set_text(f"titik ({y + 1}, {x + 1}):  Σ semua {r['cin']} suku = {angka(mentah)}  →  BN {angka(bn)}  →  {akt} {angka(keluar)}")
         for a in self.small:
             a.set_visible(t >= 1)
         self.cv.draw_idle()
