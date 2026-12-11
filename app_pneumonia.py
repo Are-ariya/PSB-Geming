@@ -94,7 +94,7 @@ class App:
     # ================================================================== kerangka tampilan
     def _setup_window(self):
         r = self.root
-        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.6)")
+        r.title("Deteksi Pneumonia pada Citra X-Ray Dada — Transfer Learning + Grad-CAM (v4.7)")
         self.sw, self.sh = r.winfo_screenwidth(), r.winfo_screenheight()
         self.dpi = r.winfo_fpixels("1i")
         self.scale = max(1.0, self.dpi / 96.0)
@@ -1800,9 +1800,8 @@ class App:
         self._compute7()
         self.nb7 = ttk.Notebook(self.body)
         self.nb7.pack(fill="both", expand=True)
-        t1, t3, t4 = (ttk.Frame(self.nb7, style="Plain.TFrame", padding=8) for _ in range(3))
+        t1, t4 = (ttk.Frame(self.nb7, style="Plain.TFrame", padding=8) for _ in range(2))
         self.nb7.add(t1, text="  Hasil & cara menghitung  ")
-        self.nb7.add(t3, text="  Perbandingan threshold  ")
         self.nb7.add(t4, text="  Grad-CAM  ")
         # tab 1: confusion matrix interaktif + daftar metrik
         left = ttk.Frame(t1, style="Plain.TFrame")
@@ -1824,8 +1823,6 @@ class App:
         from matplotlib.backends.backend_agg import FigureCanvasAgg
         self.fig7 = Figure(figsize=(10, 4))
         self.cv7 = FigureCanvasAgg(self.fig7)
-        # tab 3: perbandingan
-        self.t7_cmp = t3
         # tab 4: Grad-CAM
         self._build_gradcam(t4)
         self.nb7.bind("<<NotebookTabChanged>>", lambda e: self._tab7_changed())
@@ -1840,16 +1837,7 @@ class App:
             b.configure(text=f"{K.METRICS[k]['nama']}:  " + (fmt_num(v, 3) if k in ("F1", "AUC") else fmt_num(100 * v) + "%"))
         self._draw_cm()
         self._draw_roc()
-        for w in self.t7_cmp.winfo_children():
-            w.destroy()
         pct = lambda v: fmt_num(100 * v) + "%"
-        rows = [(n, fmt_num(thr, 3), pct(mm["sensitivitas"]), pct(mm["spesifisitas"]), pct(mm["akurasi"]),
-                 mm["FP"], mm["FN"]) for n, thr, mm in self.thr_compare]
-        self.show_table(["Cara memilih threshold", "Threshold (dari validasi)", "Sensitivitas test", "Spesifisitas test",
-                         "Akurasi test", "FP", "FN"], rows, parent=self.t7_cmp)
-        tk.Label(self.t7_cmp, text="Semua threshold dipilih dari data VALIDASI, lalu diuji ke data test.\n"
-                                   "Threshold naik → FP (alarm palsu) turun, tetapi FN (pneumonia terlewat) naik.",
-                 bg=C["card"], fg=C["ink"], justify="left", font=(ui.FONT, self.fs + 1)).pack(anchor="w", pady=10)
         if self.cm_sel and self.cm_sel in K.METRICS:
             self._metric_click(self.cm_sel)
         self.log(f"Test: akurasi {pct(m['akurasi'])}, sensitivitas {pct(m['sensitivitas'])}, "
@@ -1859,11 +1847,6 @@ class App:
         i = self.nb7.index(self.nb7.select())
         if i == 0:
             self._metric_click(self.cm_sel if self.cm_sel in K.METRICS else "sensitivitas")
-        elif i == 1:
-            self.panel_set([("h1", "Perbandingan threshold"), ("p", "Tiga cara memilih threshold, semuanya dari data validasi:"),
-                            ("b", "0,5: batas bawaan."), ("f", "Youden: J = Sens + Spes − 1 terbesar", "youden"),
-                            ("b", "Spesifisitas maks dengan sensitivitas ≥ 95%: paling cocok untuk skrining."),
-                            ("n", "Memilih threshold sambil melihat test sama dengan mengintip kunci jawaban.")])
         else:
             self.panel_set([("h1", "Grad-CAM: bagian mana yang dilihat model?"),
                             ("p", "Pilih kelompok contoh (TP, TN, FP, FN), lalu geser garis putih: kiri = foto, kanan = foto "
@@ -2073,7 +2056,7 @@ class App:
             p_, img, cam, prob, t_ = res
             hasil = "PNEUMONIA" if prob >= t_ else "NORMAL"
             if hasattr(self, "ba_gc") and self.ba_gc.winfo_exists():
-                self.nb7.select(2)
+                self.nb7.select(1)
                 self.ba_gc.set(img, self._overlay(img, cam), "FOTO", "GRAD-CAM")
                 self.lbl_gc.configure(text=f"Hasil: {hasil} · skor {fmt_num(prob, 3)} · threshold {fmt_num(t_, 2)} · "
                                            f"{os.path.basename(p_)}  (alat bantu belajar, bukan diagnosis)")
